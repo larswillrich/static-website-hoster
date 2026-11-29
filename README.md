@@ -2,79 +2,165 @@
 
 **Drop a file. Get a link. Instantly.**
 
-HostMyPage is a lightweight, self-hosted static website hosting service. Upload an HTML file or ZIP archive via drag-and-drop and receive an instant shareable link — no signup, no configuration, no hassle.
+HostMyPage is a small, self-hostable service for static websites. Drag an HTML file or a ZIP archive onto the page and get a shareable link within seconds. There is no signup and no configuration. Uploads are paid per use with prepaid credit codes via Stripe Checkout, and the whole thing runs as a single Docker container.
 
 ## Features
 
-- **Instant hosting** — Upload and get a live URL in seconds
-- **Drag-and-drop** — Drop an `.html` or `.zip` file onto the page
-- **ZIP support** — Upload multi-file sites as a ZIP archive (must contain `index.html`)
-- **Pay per upload** — 5.9 ct per upload, sold as 10 uploads for €0.59 via Stripe Checkout. No accounts: buyers get a credit code
-- **Admin panel** — Manage and delete hosted sites
-- **Reverse proxy ready** — Configurable `BASE_PATH` for deployment behind a reverse proxy
-- **Docker-first** — Single-container deployment with multi-arch support (amd64 + arm64)
-- **Lightweight** — Built on Node.js + Express with minimal dependencies
+- **Instant hosting.** Upload a file and the site is live under its own link right away
+- **Drag and drop.** Drop an `.html`, `.htm` or `.zip` file onto the landing page
+- **Multi-file sites.** ZIP archives are extracted; a ZIP with one wrapping folder is flattened automatically
+- **Pay per upload.** 10 uploads for €0.59 via Stripe Checkout. Buyers get a credit code and need no account
+- **Private delete link.** Every upload returns a delete link that only the uploader has. Deleting needs a confirmation click
+- **Abuse reporting.** Visitors can report a hosted site; reports are stored for review
+- **Content scanning.** Uploads are checked for blocked file types and common phishing and miner patterns, and rejected content is remembered by hash
+- **Auto-expiry.** Sites are removed after 30 days by default (configurable)
+- **Own origin for uploaded sites.** With `SITES_HOST`, hosted sites run on a separate domain, away from the credit codes and the API
+- **Multilingual landing page.** English, German, Spanish, French, Russian and Chinese, with language subdomains, `hreflang` tags and a sitemap
+- **Privacy-friendly analytics.** Daily event logs without cookies, with IP addresses stored only as salted hashes
+- **Admin panel.** Overview and deletion of all hosted sites, plus aggregated analytics. Protected by a token
+- **Reverse-proxy ready.** `BASE_PATH` serves the app under a sub-path, and `X-Forwarded-*` headers produce correct public URLs
 
-## Quick Start
+## Tech stack
 
-### Docker (recommended)
+| Layer | Technology |
+|-------|------------|
+| Runtime | Node.js 20 (Docker image `node:20-alpine`) |
+| Web server | Express 4 |
+| Uploads | Multer 2 |
+| ZIP extraction | adm-zip |
+| Rate limiting | express-rate-limit |
+| Payments | Stripe (Checkout + signed webhooks) |
+| OG image generation | sharp (build time only) |
+| Frontend | Plain HTML, CSS and JavaScript, no build step. Chart.js on the admin page |
+| CI/CD | GitHub Actions, multi-arch image pushed to GHCR |
+
+## Project structure
+
+```
+.
+├── server.js                 # Express app: routes, uploads, payments, scanning, analytics, admin API
+├── public/
+│   ├── index.html            # Landing page with the drag-and-drop UI (served with per-language SEO tags)
+│   ├── admin.html            # Admin panel (served only through the token-protected route)
+│   ├── imprint.html, privacy.html, terms.html, disclaimer.html
+│   ├── blog/                 # Blog articles (served with hreflang tags)
+│   ├── favicon.svg, favicon.ico, favicon-32.png, apple-touch-icon.png
+│   ├── og-image.svg          # Source for the social preview image
+│   ├── og-image.png          # Generated at build time
+│   ├── robots.txt, sitemap.xml
+├── scripts/
+│   └── generate-og.js        # Generates the OG image and icons from the SVG sources
+├── docs/
+│   └── DEPLOYMENT-HOSTINGER.md  # Operator notes for the Hostinger VPS (German)
+├── Dockerfile
+├── .github/workflows/docker-publish.yml   # Build and push the image to GHCR on every push to main
+├── package.json
+└── package-lock.json
+```
+
+Runtime data lives outside the source tree and is ignored by Git:
+
+| Path | Content |
+|------|---------|
+| `uploads/` | Hosted sites, one directory per slug |
+| `data/payments.json` | Orders and credit codes (the most important file to back up) |
+| `data/sites-meta/` | Delete tokens per site, never served publicly |
+| `data/analytics/` | Daily analytics events (`YYYY-MM-DD.json`) |
+| `data/reports/` | Abuse reports (`YYYY-MM-DD.json`) |
+| `data/flagged-hashes.json` | Content hashes of rejected uploads |
+
+## Prerequisites
+
+- **Docker** (recommended), or
+- **Node.js 20 or newer** and npm for running from source
+- A **Stripe account** if you want to sell upload credits. Without Stripe, no credits can be bought. Only the owner key (see below) can upload
+- For the OG image at build time: nothing extra. The Dockerfile installs the required fonts
+
+## Quick start
+
+### Docker
 
 ```bash
 docker run -d \
   -p 3000:3000 \
-  -v hostmypage-data:/app/uploads \
-  -v hostmypage-state:/app/data \
-  -e STRIPE_SECRET_KEY=sk_live_... \
+  -v hostmypage-uploads:/app/uploads \
+  -v hostmypage-data:/app/data \
+  -e STRIPE_SECRET_KEY=sk_test_... \
   -e STRIPE_WEBHOOK_SECRET=whsec_... \
-  ghcr.io/<your-username>/static-website-hoster:latest
+  -e PUBLIC_URL=http://localhost:3000 \
+  -e ADMIN_TOKEN=change-me-to-a-long-random-string \
+  ghcr.io/larswillrich/static-website-hoster:latest
 ```
 
 Then open [http://localhost:3000](http://localhost:3000).
 
-> `/app/data` holds `payments.json` with every order and credit code. Without a volume there, all purchased credits are lost on the next deploy.
+> Mount `/app/data` as a volume. It holds `payments.json` with every order and credit code. Without a volume, all purchased credits are lost when the container is replaced.
+
+### Build the image yourself
+
+```bash
+docker build -t hostmypage .
+```
 
 ### From source
 
 ```bash
-git clone https://github.com/<your-username>/static-website-hoster.git
+git clone https://github.com/larswillrich/static-website-hoster.git
 cd static-website-hoster
-npm install
+npm ci
 npm start
 ```
 
-The server starts on [http://localhost:3000](http://localhost:3000).
+The server starts on [http://localhost:3000](http://localhost:3000). Without Stripe variables it still starts, but no credits can be bought.
+
+### Local development with payments
+
+```bash
+stripe listen --forward-to localhost:3000/api/stripe/webhook
+```
+
+```bash
+STRIPE_SECRET_KEY=sk_test_... STRIPE_WEBHOOK_SECRET=whsec_... \
+PUBLIC_URL=http://localhost:3000 ALLOWED_ORIGIN=http://localhost:3000 npm start
+```
+
+Use the `whsec_…` value printed by `stripe listen`. Test cards: `4242 4242 4242 4242` (any future date, any CVC) succeeds, `4000 0025 0000 3155` triggers 3-D Secure and `4000 0000 0000 9995` is declined.
 
 ## Configuration
 
-Configuration is done via environment variables:
+All configuration is done through environment variables. Secrets must never be committed.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PORT` | `3000` | Port the server listens on |
-| `BASE_PATH` | *(empty)* | URL path prefix for running behind a reverse proxy (e.g. `/staticwebsite`) |
-| `STRIPE_SECRET_KEY` | *(empty)* | Stripe secret key (`sk_test_…` / `sk_live_…`). Without it, credits can't be bought and every upload is rejected |
-| `STRIPE_WEBHOOK_SECRET` | *(empty)* | Signing secret of the Stripe webhook endpoint (`whsec_…`) |
-| `PUBLIC_URL` | *(empty)* | Origin Stripe redirects back to, e.g. `http://localhost:3000`. Defaults to `https://[lang.]BASE_DOMAIN` of the current request |
-| `ALLOWED_ORIGIN` | *(empty)* | Extra origin allowed to call `/upload` and `/api/checkout` (needed for local development, e.g. `http://localhost:3000`) |
-| `SITES_HOST` | *(empty)* | Host that serves uploaded sites, e.g. `sites.host-my-page.com`. **Set this in production** (see [Uploaded sites on their own origin](#uploaded-sites-on-their-own-origin)). Without it, sites are served under `/sites/` on the main domain |
-| `ADMIN_TOKEN` | *(empty)* | Token for the admin panel and admin APIs. Without it they are disabled |
-| `OWNER_CREDIT_CODE` | *(empty)* | A credit code for the site's owner that never runs out (see [Owner key](#owner-key)). Without it, every upload has to be paid for |
+| `BASE_PATH` | *(empty)* | URL path prefix when running under a reverse proxy, e.g. `/staticwebsite` |
+| `BASE_DOMAIN` | `host-my-page.com` | Main domain. Used for canonical URLs, the sitemap and the CORS allowlist |
+| `SITES_HOST` | *(empty)* | Host that serves uploaded sites, e.g. `sites.example.com`. **Set this in production** (see [Uploaded sites on their own origin](#uploaded-sites-on-their-own-origin)). Without it, sites are served under `/sites/` on the main domain and the server logs a warning |
+| `PUBLIC_URL` | *(empty)* | Origin Stripe redirects back to, e.g. `http://localhost:3000` (without `BASE_PATH`, which is added automatically). Without it, the redirect goes to `https://[lang.]BASE_DOMAIN` |
+| `ALLOWED_ORIGIN` | *(empty)* | Extra origin allowed to call `/upload` and `/api/checkout`, e.g. `http://localhost:3000` for local development |
+| `ADMIN_TOKEN` | *(empty)* | Token for the admin panel and the admin API. Without it they are disabled |
+| `OWNER_CREDIT_CODE` | *(empty)* | Credit code for the operator that never runs out (see [Owner key](#owner-key)) |
+| `STRIPE_SECRET_KEY` | *(empty)* | Stripe secret key (`sk_test_…` / `sk_live_…`). Without it, credits can't be bought |
+| `STRIPE_WEBHOOK_SECRET` | *(empty)* | Signing secret of the Stripe webhook endpoint (`whsec_…`). Without it, payments are disabled |
+| `RECAPTCHA_SECRET_KEY` | *(empty)* | Secret key for reCAPTCHA v3. When set, uploads must pass a score of at least 0.5. The matching site key is in `public/index.html` |
+| `SITE_MAX_AGE_DAYS` | `30` | Sites older than this many days are deleted automatically |
+| `NODE_ENV` | *(empty)* | Set to `production` to disable the live reload of `public/index.html` during development |
 
-### Reverse proxy example
+### Reverse proxy
 
-If your app is served at `https://example.com/staticwebsite/`:
+If the app is served at `https://example.com/staticwebsite/`:
 
 ```bash
 docker run -d \
   -p 3000:3000 \
   -e BASE_PATH=/staticwebsite \
-  -v hostmypage-data:/app/uploads \
-  ghcr.io/<your-username>/static-website-hoster:latest
+  -e PUBLIC_URL=https://example.com \
+  -v hostmypage-uploads:/app/uploads \
+  -v hostmypage-data:/app/data \
+  ghcr.io/larswillrich/static-website-hoster:latest
 ```
 
-The server respects `X-Forwarded-Proto` and `X-Forwarded-Host` headers so that generated URLs match the public address.
-
-**Nginx example:**
+The server reads `X-Forwarded-Proto` and `X-Forwarded-Host`, so generated URLs match the public address. Nginx example:
 
 ```nginx
 location /staticwebsite/ {
@@ -85,87 +171,73 @@ location /staticwebsite/ {
 }
 ```
 
+Only run the app behind a proxy that overwrites these headers. Otherwise clients can spoof their IP address for rate limiting.
+
 ### Uploaded sites on their own origin
 
-Uploaded sites contain arbitrary JavaScript. If they run on the same origin as the landing page, that JavaScript can read a visitor's credit code from `localStorage` and upload with it. `SITES_HOST` serves every uploaded site from a separate host instead:
+Uploaded sites contain arbitrary JavaScript. On the same origin as the landing page, that JavaScript could read a visitor's credit code from `localStorage` and upload with it. `SITES_HOST` serves every uploaded site from a separate host:
 
-- `https://sites.host-my-page.com/<slug>/` serves the site. That host serves nothing else: no landing page, no API, no uploads.
-- Old links `https://host-my-page.com/sites/<slug>/` redirect there (301).
+- `https://sites.example.com/<slug>/` serves the site. That host serves nothing else: no landing page, no API, no uploads, and `robots.txt` disallows everything.
+- Old links `https://example.com/sites/<slug>/` redirect there with a `301`.
 - Requests from the sites host to the main API are cross-origin and blocked by the browser.
 
 Setup:
 
-1. DNS: add an `A` record for `sites` pointing to the server (or a `CNAME` to the main domain).
-2. Reverse proxy: route that host to the container. With Traefik, add a router:
+1. **DNS:** add an `A` record for `sites` pointing to the server (or a `CNAME` to the main domain).
+2. **Reverse proxy:** route that host to the container. With Traefik, for example:
 
    ```yaml
-   - "traefik.http.routers.staticwebsite-sites.rule=Host(`sites.host-my-page.com`)"
+   - "traefik.http.routers.staticwebsite-sites.rule=Host(`sites.example.com`)"
    - traefik.http.routers.staticwebsite-sites.tls=true
    - traefik.http.routers.staticwebsite-sites.entrypoints=web,websecure
    - traefik.http.routers.staticwebsite-sites.tls.certresolver=mytlschallenge
    ```
 
-3. Set `SITES_HOST=sites.host-my-page.com` and restart. Until it is set, the server logs a warning at startup.
+3. **Environment:** set `SITES_HOST=sites.example.com` and restart.
 
 ### Owner key
 
-`OWNER_CREDIT_CODE` is one credit code for the operator of the site. It works exactly like a bought
-code — enter it once under “Have a code?”, or send it as `X-Credit-Code` — but it is never used up
-and never expires. The page then shows “Unlimited uploads” instead of a countdown, and the rate
-limits for uploads and credit lookups don't apply to it.
+`OWNER_CREDIT_CODE` is one credit code for the operator. It works like a bought code: enter it under “Have a code?” or send it as the `X-Credit-Code` header. It is never used up and never expires. The page shows “Unlimited uploads”, and the rate limits for uploads and credit lookups don't apply to it.
 
-It must have the same format as a bought code: 16 characters from `A-HJ-NP-Z2-9` (no `I`, `O`, `0`,
-`1`). Generate one:
+It must have the format of a bought code: 16 characters from `A-HJ-NP-Z2-9` (no `I`, `O`, `0` or `1`). Generate one:
 
 ```bash
 node -e "const c=require('crypto'),A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';console.log(Array.from(c.randomBytes(16),b=>A[b%32]).join(''))"
 ```
 
-Then pass it to the container and restart:
+Anyone who has this code can upload for free, so keep it out of the repository and out of screenshots. It is never written to `data/payments.json`. To revoke it, change the variable and restart. A malformed value is ignored and logged as a warning at startup.
 
-```bash
-docker run -d \
-  -p 3000:3000 \
-  -e OWNER_CREDIT_CODE=ABCDEFGHJKLMNPQR \
-  ...
-```
+## How it works
 
-Anyone who has this code can upload for free, so keep it out of the repository and out of screenshots.
-It is never written to `data/payments.json`; to revoke it, change the variable and restart.
-A malformed value is ignored and logged as a warning at startup.
-
-## How It Works
-
-1. A user drops an `.html` file or `.zip` archive onto the landing page
-2. Without upload credits, the user buys 10 uploads for €0.59 in Stripe Checkout (see [Payments](#payments-stripe)). The dropped file is kept in the browser and published right after payment
-3. The server generates a unique 8-character hex slug (e.g. `a3f1c8e2`)
-4. For HTML files, the file is saved as `index.html` under the slug directory
-5. For ZIP files, the archive is extracted; single-root-folder ZIPs are automatically flattened
-6. After the content scan passes, one upload credit is used and the site is immediately available at `https://{SITES_HOST}/{slug}/` (without `SITES_HOST`: `{host}/sites/{slug}/`)
+1. A user drops an `.html`, `.htm` or `.zip` file onto the landing page
+2. Without an available credit, the user buys 10 uploads in Stripe Checkout. The dropped file is kept in the browser and published right after payment
+3. The server generates a random 8-character hex slug (e.g. `a3f1c8e2`)
+4. HTML files are saved as `index.html` in the slug directory
+5. ZIP files are validated (magic bytes, path traversal, symlinks, file count and extracted size), extracted, and flattened if they have a single root folder. They must contain `index.html` at the top level
+6. The content scan runs. Only when it passes is one credit used and the site published at `https://{SITES_HOST}/{slug}/` (or `{host}/sites/{slug}/` without `SITES_HOST`)
 
 ## Payments (Stripe)
 
-Uploads cost 5.9 ct each and are sold as a pack of **10 uploads for €0.59**. Stripe's minimum charge is based on the account's settlement currency: CHF 0.50 for this account, and €0.50 converts to less than that. €0.59 leaves room for exchange rate changes. The price is defined only on the server (`CREDIT_PACK` in `server.js`); the client never sends an amount.
+An upload costs 5.9 ct, sold as a pack of **10 uploads for €0.59**. The price is defined only on the server (`CREDIT_PACK` in `server.js`). The client never sends an amount. The €0.59 price also keeps the pack above Stripe's minimum charge in the account's settlement currency (CHF 0.50), with room for exchange-rate changes.
 
 ```
-Browser ──POST /api/checkout──▶ Server: order "pending" in data/payments.json, Stripe Checkout Session
+Browser ──POST /api/checkout──▶ Server: order "pending" in data/payments.json, Checkout Session
 Browser ──redirect──▶ Stripe Checkout ──redirect──▶ /?checkout=success&session_id=…
-Stripe ──signed webhook──▶ /api/stripe/webhook: checks signature, payment_status and amount → order "completed", credit code with 10 uploads
+Stripe  ──signed webhook──▶ /api/stripe/webhook: verifies signature, payment_status and amount → order "completed" with a credit code
 Browser ──GET /api/checkout/status/:sessionId (polling)──▶ credit code, stored in localStorage
 Browser ──POST /upload + X-Credit-Code──▶ site published, one credit used
 ```
 
 - **Only the webhook** marks an order as paid. The success redirect is not trusted.
-- Credit codes are 16 characters (80 bits of randomness), shown as `ABCD-EFGH-JKLM-NPQR`. The code is shown prominently with a copy button after payment and after each upload, and in small print below the upload box. Users enter it under “Have a code?” to use their remaining uploads on another device or browser.
-- The credit is checked before the upload is accepted and used atomically once the site is published. Rejected uploads don't use a credit.
-- Orders live in `data/payments.json`. Mount `/app/data` as a volume.
-- `OWNER_CREDIT_CODE` is the one code that isn't bought and is never used up — see [Owner key](#owner-key).
+- Credit codes have 16 characters (80 bits of randomness) and are shown as `ABCD-EFGH-JKLM-NPQR`. Users can enter a code on another device to use their remaining uploads.
+- The credit is checked before the upload is accepted and consumed only after the site is published. Rejected uploads don't use a credit.
+- Failed orders (declined or expired checkout sessions) are removed after 48 hours.
 
 ### Setup
 
-1. **API key:** copy the secret key from <https://dashboard.stripe.com/test/apikeys> into `STRIPE_SECRET_KEY`.
-2. **Payment methods:** enable them under *Settings → Payment methods*. Card payments confirm instantly. Delayed methods such as SEPA Direct Debit only add credits once the payment succeeds (days later), so consider disabling them for this product.
-3. **Webhook:** under *Developers → Webhooks → Add endpoint*, enter `https://<your-domain>{BASE_PATH}/api/stripe/webhook` and select these events:
+1. **API key:** copy the secret key from the Stripe dashboard into `STRIPE_SECRET_KEY`. Use test keys first.
+2. **Payment methods:** enable them under *Settings → Payment methods*. Card payments confirm instantly. Delayed methods such as SEPA Direct Debit only add credits days later, so consider disabling them for this product.
+3. **Webhook:** under *Developers → Webhooks → Add endpoint*, enter `https://<your-domain>{BASE_PATH}/api/stripe/webhook` and select:
    - `checkout.session.completed`
    - `checkout.session.async_payment_succeeded`
    - `checkout.session.async_payment_failed`
@@ -173,41 +245,47 @@ Browser ──POST /upload + X-Credit-Code──▶ site published, one credit u
 
    Copy the signing secret into `STRIPE_WEBHOOK_SECRET` and restart. Test and live mode have separate endpoints and secrets.
 
-### Local testing
-
-```bash
-stripe listen --forward-to localhost:3000/api/stripe/webhook
-```
-
-```bash
-STRIPE_SECRET_KEY=sk_test_... STRIPE_WEBHOOK_SECRET=whsec_... PUBLIC_URL=http://localhost:3000 ALLOWED_ORIGIN=http://localhost:3000 npm start
-```
-
-Use the `whsec_…` printed by `stripe listen`. Pay with `4242 4242 4242 4242` (any future date, any CVC); `4000 0025 0000 3155` tests 3-D Secure and `4000 0000 0000 9995` a declined card.
-
 ### Going live
 
 - Live secret key and a **separate** live webhook with the four events above
 - Business details, support email, terms and privacy URLs under *Settings → Public details*
-- Selling to consumers in the EU: decide on VAT (`automatic_tax`) and invoices (`invoice_creation`), and collect consent to start the service before the withdrawal period ends (`consent_collection` + `custom_text`). The options are prepared as comments in `POST /api/checkout`
-- Terms of service and privacy policy describe the paid service and Stripe as payment provider
+- For EU consumers, decide on VAT (`automatic_tax`) and invoices (`invoice_creation`), and collect consent to start the service before the withdrawal period ends (`consent_collection` and `custom_text`). The options are prepared as comments in `POST /api/checkout`
+- Terms and privacy policy must describe the paid service and Stripe as payment provider
 
 ## API
 
-All endpoints are prefixed with `BASE_PATH` if configured.
+All routes are prefixed with `BASE_PATH` if configured.
 
-### Upload a site
+| Method | Path | Purpose | Auth |
+|--------|------|---------|------|
+| `GET` | `/api/csrf-token` | One-time token required for uploads (expires after 10 minutes) | none |
+| `POST` | `/upload` | Upload an HTML or ZIP file | credit code in `X-Credit-Code` |
+| `POST` | `/api/checkout` | Create a Stripe Checkout Session for one credit pack | none (rate limited) |
+| `GET` | `/api/checkout/status/:sessionId` | Payment status and credit code after checkout | knowledge of the session ID |
+| `GET` | `/api/credits` | Remaining uploads for a code | `X-Credit-Code` header |
+| `POST` | `/api/stripe/webhook` | Stripe webhook, verified by signature | `Stripe-Signature` |
+| `GET` / `POST` | `/delete/:slug/:token` | Delete a site with its private link. `GET` only shows a confirmation page | the token from the upload |
+| `POST` | `/api/report` | Report a hosted site (`{ "slug", "reason" }`) | none (rate limited) |
+| `GET` | `/api/health` | Health check | none |
+| `GET` | `/api/sites` | List all hosted sites | admin |
+| `DELETE` | `/api/sites/:slug` | Delete a hosted site | admin |
+| `GET` | `/api/analytics?days=30` | Aggregated analytics (max. 90 days) | admin |
+
+Admin routes accept the token as `X-Admin-Token` header or as `?token=` query parameter. The admin panel itself is at a path defined in `server.js`; it is deliberately not documented here.
+
+### Upload
 
 ```
 POST /upload
 Content-Type: multipart/form-data
 X-Credit-Code: ABCD-EFGH-JKLM-NPQR
-Fields: site (file), csrf_token (from GET /api/csrf-token), recaptcha_token
+Fields: site (file), csrf_token (from GET /api/csrf-token), recaptcha_token (only with reCAPTCHA)
 ```
 
-Accepts `.html`, `.htm`, or `.zip` files up to **50 MB**. Without a credit code that has uploads left, the server answers `402 Payment Required`.
+Accepts `.html`, `.htm` or `.zip` files up to **50 MB**. Without a usable credit the server answers `402 Payment Required`.
 
-**Response (success):**
+Success:
+
 ```json
 {
   "success": true,
@@ -219,7 +297,8 @@ Accepts `.html`, `.htm`, or `.zip` files up to **50 MB**. Without a credit code 
 }
 ```
 
-**Response (error):**
+Error:
+
 ```json
 {
   "success": false,
@@ -227,217 +306,74 @@ Accepts `.html`, `.htm`, or `.zip` files up to **50 MB**. Without a credit code 
 }
 ```
 
-### Delete your own site
+### Credits and checkout responses
 
-```
-GET  /delete/:slug/:token
-POST /delete/:slug/:token
-```
-
-Every successful upload returns a private `deleteUrl`, and the page shows it next to the site link. `GET` only shows a confirmation page, so link previews in messengers or email clients can't delete anything; `POST` (the "Yes, delete it" button) deletes the site. The token is stored in `data/sites-meta/<slug>.json`, never under the served uploads.
-
-### Buy upload credits
-
-```
-POST /api/checkout
-```
-
-Creates a pending order and a Stripe Checkout Session for 10 uploads. No request body.
-
-**Response:**
 ```json
-{
-  "url": "https://checkout.stripe.com/c/pay/cs_test_...",
-  "sessionId": "cs_test_..."
-}
+{ "paymentStatus": "completed", "code": "ABCDEFGHJKLMNPQR", "remaining": 10 }
 ```
 
-### Payment status
-
-```
-GET /api/checkout/status/:sessionId
-```
-
-**Response:** `{ "paymentStatus": "pending" }`, `{ "paymentStatus": "failed" }` or, once the webhook has confirmed the payment:
 ```json
-{
-  "paymentStatus": "completed",
-  "code": "ABCDEFGHJKLMNPQR",
-  "remaining": 10
-}
+{ "remaining": 7 }
 ```
 
-### Remaining credits
+`GET /api/credits` returns `404` for an unknown code. The owner key answers `{ "remaining": 999999, "unlimited": true }`.
 
-```
-GET /api/credits
-X-Credit-Code: ABCD-EFGH-JKLM-NPQR
-```
+## Rate limits
 
-**Response:** `{ "remaining": 7 }`, or `404` for an unknown code. The owner key answers
-`{ "remaining": 999999, "unlimited": true }`.
+| Endpoint | Limit |
+|----------|-------|
+| `POST /api/checkout` | 10 requests per IP per 15 minutes |
+| `GET /api/checkout/status/…`, `GET /api/credits`, `POST /upload` (flood guard) | 100 requests per IP per 15 minutes |
+| `POST /upload` with a valid credit | 20 **failed** uploads per IP per 15 minutes (successful uploads don't count) |
+| `POST /api/report` | 5 requests per IP per 15 minutes |
 
-### Stripe webhook
+The owner key bypasses the upload and credit lookup limits.
 
-```
-POST /api/stripe/webhook
-```
+## Security
 
-Called by Stripe only. Requests without a valid `Stripe-Signature` are rejected with `400`.
+- Slugs are validated against `/^[0-9a-f]{8}$/`, which prevents directory traversal
+- ZIP extraction rejects path traversal, symlinks, more than 500 files and more than 200 MB extracted
+- Uploads are scanned for blocked file types (PHP, server scripts, executables) and for phishing, obfuscation, credential harvesting and crypto miners. Rejected content is remembered by hash
+- Hosted sites are sent with `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff` and a restrictive `Permissions-Policy`
+- The main site uses a Content Security Policy and `nosniff`, `Referrer-Policy` and `X-Frame-Options` headers
+- Uploaded sites run on their own origin when `SITES_HOST` is set, so their scripts can't read credit codes or call the API
+- Credits are issued only by the signature-verified Stripe webhook, with the single exception of `OWNER_CREDIT_CODE`
+- The owner key and the admin token are compared in constant time
+- Delete tokens are stored in `data/sites-meta/`, never under the public uploads directory
+- Analytics contain no cookies, and IP addresses are stored only as daily-salted hashes
 
-### List all sites
+## Analytics and abuse reports
 
-```
-GET /api/sites
-```
+- Page views, landing visits and uploads are logged per day in `data/analytics/`. The admin API aggregates them
+- Abuse reports land in `data/reports/`. Review them there. The app does not send notifications
+- `data/` should be backed up together with `uploads/`, but analytics and reports can be discarded
 
-**Response:**
-```json
-{
-  "sites": [
-    {
-      "slug": "a3f1c8e2",
-      "url": "https://sites.example.com/a3f1c8e2/",
-      "createdAt": "2025-03-01T12:00:00.000Z",
-      "size": 15360
-    }
-  ]
-}
-```
+## Development
 
-### Delete a site
-
-```
-DELETE /api/sites/:slug
-```
-
-**Response:**
-```json
-{
-  "success": true
-}
-```
-
-### Access a hosted site
-
-```
-GET https://{SITES_HOST}/:slug/
-```
-
-Serves static files from the uploaded site with `index.html` as the default document. Without `SITES_HOST` the site is served at `GET /sites/:slug/`; with it, that path redirects to the sites host.
-
-## Admin Panel
-
-The admin panel is accessible at a hidden URL:
-
-```
-{BASE_PATH}/d7x9k2-panel
-```
-
-It provides an overview of all hosted sites with their URLs, upload timestamps, sizes, and a delete button for each site.
-
-> **Note:** The admin panel and admin APIs require `ADMIN_TOKEN` (`?token=…` or `X-Admin-Token` header). Keep the link private.
-
-## Project Structure
-
-```
-.
-├── server.js              # Express server — routes, upload handling, API
-├── public/
-│   ├── index.html         # Landing page with drag-and-drop UI
-│   ├── admin.html         # Admin panel
-│   ├── favicon.svg        # Favicon
-│   ├── og-image.svg       # Open Graph image source
-│   └── og-image.png       # Open Graph image (generated at build time)
-├── scripts/
-│   └── generate-og.js     # SVG → PNG conversion for OG image
-├── uploads/               # Hosted sites (gitignored, mount as volume)
-├── data/                  # payments.json, analytics, abuse reports (gitignored, mount as volume)
-├── Dockerfile             # Multi-stage Docker build
-├── package.json
-└── .github/
-    └── workflows/
-        └── docker-publish.yml  # CI/CD: build + push to GHCR
-```
-
-## Docker Build
-
-Build the image locally:
+There is no test suite and no build step beyond the Docker build. Useful checks:
 
 ```bash
-docker build -t hostmypage .
+node --check server.js          # syntax check
+npm start                       # run locally on PORT (default 3000)
+curl http://localhost:3000/api/health
 ```
 
-The Dockerfile:
-1. Uses `node:20-alpine` as the base image
-2. Installs production dependencies with `npm ci`
-3. Generates the Open Graph PNG from the SVG source at build time
-4. Creates the required upload directories
-5. Exposes port 3000
+The landing page reloads `public/index.html` on change when `NODE_ENV` is not `production`.
 
-### Persistent storage
+## Deployment
 
-Mount `/app/uploads` (hosted sites) and `/app/data` (orders and credit codes) as volumes to persist them across container restarts:
+The CI workflow `.github/workflows/docker-publish.yml` builds the image for `linux/amd64` and `linux/arm64` and pushes it to GHCR on every push to `main`. It tags the image as `latest` and with the commit SHA. A newer push cancels an older build that is still running.
 
-```bash
-docker run -d \
-  -p 3000:3000 \
-  -v /path/on/host/uploads:/app/uploads \
-  -v /path/on/host/data:/app/data \
-  hostmypage
-```
+Run the container with volumes for `/app/uploads` and `/app/data` and with the environment from the [Configuration](#configuration) table. For the concrete setup on the operator's VPS, see [docs/DEPLOYMENT-HOSTINGER.md](docs/DEPLOYMENT-HOSTINGER.md).
 
-## CI/CD
+## Known limitations
 
-The GitHub Actions workflow (`.github/workflows/docker-publish.yml`) automatically builds and pushes a multi-architecture Docker image to **GitHub Container Registry (GHCR)** on every push to `main`.
-
-- **Platforms:** `linux/amd64`, `linux/arm64`
-- **Tags:** `latest` + commit SHA
-- **Registry:** `ghcr.io`
-
-## Tech Stack
-
-| Component | Technology |
-|-----------|------------|
-| Runtime | Node.js 20 (Alpine) |
-| Framework | Express 4 |
-| File uploads | Multer |
-| ZIP handling | ADM-ZIP |
-| Image processing | Sharp (build-time OG image generation) |
-| Frontend | Vanilla HTML/CSS/JS |
-| Container | Docker (Alpine) |
-| CI/CD | GitHub Actions |
-
-## Upload Limits
-
-- **Max file size:** 50 MB
-- **Accepted formats:** `.html`, `.htm`, `.zip`
-- **ZIP requirement:** Must contain an `index.html` at the root level (or inside a single root folder that gets auto-flattened)
-
-## Security Considerations
-
-- Slug validation prevents directory traversal (`/^[0-9a-f]{8}$/`)
-- `X-Content-Type-Options: nosniff` header prevents MIME type sniffing
-- Strict routing enabled to prevent redirect-based bypasses
-- Temporary upload files are cleaned up after processing, on error and when an upload is rejected
-- Uploaded sites run on their own origin (`SITES_HOST`), so their scripts can't read credit codes or call the API
-- Uploads require a paid credit code, checked before the file is accepted and used atomically after publishing
-- Credits are only issued by the signature-verified Stripe webhook, with the single exception of `OWNER_CREDIT_CODE`
-- The owner key is compared in constant time and only lives in the environment, never in `data/payments.json`
-- Admin panel and admin APIs require `ADMIN_TOKEN`
+- The container runs as root. Switching to a non-root user needs its volumes to be re-owned first
+- The Dockerfile does not define a health check
+- Rate limits and analytics trust the first `X-Forwarded-For` address. This is correct only behind a proxy that sets the header
+- Credit codes and orders live in a JSON file, which suits a single instance but not horizontal scaling
+- Uploaded HTML is not sanitised: sites may run arbitrary JavaScript (this is intended, and the reason for `SITES_HOST`)
 
 ## License
 
-ISC
-
-## Deployment über den Hostinger-MCP-Server
-
-Diese Anwendung läuft auf dem Hostinger-VPS `srv1248025.hstgr.cloud` (VM-ID `1248025`) als Docker-Compose-Projekt **`static-website`**.
-Deployt wird ab jetzt über den **Hostinger-MCP-Server** (Claude-Code-Plugin `hostinger`), nicht mehr über die Hostinger-Weboberfläche.
-
-**Bei jeder Änderung in diesem Repository gilt diese Reihenfolge:**
-
-1. **Bauen und pushen (Multi-Plattform).** Änderungen committen und auf `main` pushen. Der GitHub-Workflow `.github/workflows/docker-publish.yml` baut das Image `ghcr.io/larswillrich/static-website-hoster` für `linux/amd64` und `linux/arm64` und pusht sie nach GHCR (`:latest` plus Commit-Tag).
-2. **Auf den fertigen Build warten.** Erst deployen, wenn der Workflow-Lauf erfolgreich abgeschlossen ist und damit alle Images gepusht sind: `gh run list --workflow docker-publish.yml --limit 1` zeigt den Lauf, `gh run watch <run-id> --exit-status` wartet auf das Ende. Schlägt der Lauf fehl, wird **nicht** deployt.
-3. **Deployen.** Über den MCP-Server die Operation `vps_docker_update` mit `virtualMachineId: 1248025` und `projectName: "static-website"` ausführen. Sie zieht die neuen `:latest`-Images und erstellt die Container neu; Daten-Volumes bleiben erhalten.
-4. **Prüfen.** Mit `vps_docker_list` bzw. `vps_docker_containers` kontrollieren, dass die Container wieder laufen, bei Problemen `vps_docker_logs` lesen, und die Seite im Browser aufrufen.
+This repository does not include a license file yet. Until one is added, all rights are reserved by the author.

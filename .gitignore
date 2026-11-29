@@ -2,3 +2,11 @@ node_modules
 uploads
 /data
 .claude
+
+# Local secrets and logs
+.env
+.env.*
+*.log
+
+# macOS Finder metadata
+.DS_Store

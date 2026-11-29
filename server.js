@@ -9,6 +9,7 @@ const Stripe = require('stripe');
 
 const app = express();
 app.enable('strict routing');
+app.disable('x-powered-by');
 const PORT = process.env.PORT || 3000;
 const BASE_PATH = (process.env.BASE_PATH || '').replace(/\/+$/, ''); // e.g. "/staticwebsite"
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
@@ -161,6 +162,14 @@ function getMainDomainHost(req) {
   return host;
 }
 
+// Public scheme of the request. Behind a reverse proxy it comes from X-Forwarded-Proto. That value ends up
+// in HTML and XML, so anything other than http or https is ignored.
+function requestProtocol(req) {
+  const forwarded = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  if (forwarded === 'http' || forwarded === 'https') return forwarded;
+  return req.protocol === 'http' ? 'http' : 'https';
+}
+
 // Uploaded sites run arbitrary JavaScript. On their own origin (SITES_HOST) that JavaScript can't read
 // the main site's localStorage (credit codes) or call its API as a same-origin page.
 const SITES_HOSTNAME = SITES_HOST.split(':')[0];
@@ -175,7 +184,7 @@ function isSitesHost(req) {
 }
 
 function siteUrl(req, slug) {
-  const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+  const protocol = requestProtocol(req);
   if (SITES_HOST) return `${protocol}://${SITES_HOST}/${slug}/`;
   // Always the main domain, not a language subdomain
   return `${protocol}://${getMainDomainHost(req)}${BASE_PATH}/sites/${slug}/`;
@@ -518,7 +527,7 @@ app.post(`${BASE_PATH}/api/checkout`, checkoutLimiter, async (req, res) => {
     savePayments(store);
 
     // Return to the origin the buyer came from, where the credit code is stored (never a client-supplied URL)
-    const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+    const protocol = requestProtocol(req);
     const returnUrl = PUBLIC_URL ? `${PUBLIC_URL}${BASE_PATH}/` : langUrl(req.detectedLang, '/', protocol);
 
     const session = await stripe.checkout.sessions.create({
@@ -619,7 +628,7 @@ function requireAdmin(req, res, next) {
     return res.status(503).send('Admin panel disabled. Set ADMIN_TOKEN env variable.');
   }
   const token = req.query.token || req.headers['x-admin-token'];
-  if (!token || token !== ADMIN_TOKEN) {
+  if (!timingSafeEq(String(token || ''), ADMIN_TOKEN)) {
     return res.status(401).send('Unauthorized. Provide ?token=YOUR_ADMIN_TOKEN');
   }
   next();
@@ -630,6 +639,9 @@ app.get(`${BASE_PATH}/d7x9k2-panel`, requireAdmin, (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'admin.html'));
 });
 
+// The admin page is only served through the token-protected route above, never as a plain static file
+app.get(`${BASE_PATH}/admin.html`, (req, res) => res.status(404).send('Not found'));
+
 // Blog redirect (trailing slash)
 app.get(`${BASE_PATH}/blog`, (req, res) => {
   res.redirect(301, `${BASE_PATH}/blog/`);
@@ -637,16 +649,16 @@ app.get(`${BASE_PATH}/blog`, (req, res) => {
 
 // Dynamic robots.txt
 app.get(`${BASE_PATH}/robots.txt`, (req, res) => {
-  const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+  const protocol = requestProtocol(req);
   const sitemapUrl = `${protocol}://${BASE_DOMAIN}${BASE_PATH}/sitemap.xml`;
   res.type('text/plain').send(
-    `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /d7x9k2-panel\nDisallow: /sites/\n\nSitemap: ${sitemapUrl}\n`
+    `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /sites/\n\nSitemap: ${sitemapUrl}\n`
   );
 });
 
 // Dynamic sitemap.xml with hreflang alternates
 app.get(`${BASE_PATH}/sitemap.xml`, (req, res) => {
-  const protocol = req.headers['x-forwarded-proto'] || 'https';
+  const protocol = requestProtocol(req);
   let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
   xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n';
   xml += '        xmlns:xhtml="http://www.w3.org/1999/xhtml">\n';
@@ -672,7 +684,7 @@ app.get(`${BASE_PATH}/sitemap.xml`, (req, res) => {
 // Dynamic index.html with server-side i18n for SEO
 app.get(`${BASE_PATH}/`, (req, res) => {
   const lang = req.detectedLang;
-  const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+  const protocol = requestProtocol(req);
   const meta = SEO_META[lang] || SEO_META[DEFAULT_LANG];
   const locale = LOCALE_MAP[lang] || LOCALE_MAP[DEFAULT_LANG];
   const canonicalUrl = langUrl(lang, '/', protocol);
@@ -767,7 +779,7 @@ app.get(`${BASE_PATH}/`, (req, res) => {
 // Dynamic serving of legal/blog pages with hreflang injection
 function serveWithHreflang(pagePath, filePath) {
   app.get(`${BASE_PATH}${pagePath}`, (req, res) => {
-    const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+    const protocol = requestProtocol(req);
     let html;
     try {
       html = fs.readFileSync(filePath, 'utf-8');
@@ -798,7 +810,7 @@ app.get(`${BASE_PATH}/blog/:slug`, (req, res, next) => {
   if (!/^[a-z0-9-]+$/.test(slug)) return next();
   const filePath = path.join(__dirname, 'public', 'blog', `${slug}.html`);
   if (!fs.existsSync(filePath)) return next();
-  const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+  const protocol = requestProtocol(req);
   let html = fs.readFileSync(filePath, 'utf-8');
   let hreflangTags = '';
   for (const altLang of SUPPORTED_LANGS) {
@@ -1186,7 +1198,7 @@ function escapeHtml(s) {
 
 // Delete link for the uploader. Always on the main domain, never on SITES_HOST.
 function siteDeleteUrl(req, slug, token) {
-  const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+  const protocol = requestProtocol(req);
   return `${protocol}://${getMainDomainHost(req)}${BASE_PATH}/delete/${slug}/${token}`;
 }
 
@@ -1375,7 +1387,7 @@ app.post(`${BASE_PATH}/upload`, creditLookupLimiter, requireUploadCredit, upload
           for (const f of innerFiles) {
             fs.renameSync(path.join(singleEntry, f), path.join(siteDir, f));
           }
-          fs.rmdirSync(singleEntry);
+          fs.rmSync(singleEntry, { recursive: true, force: true });
         }
       }
 
@@ -1444,7 +1456,7 @@ app.post(`${BASE_PATH}/upload`, creditLookupLimiter, requireUploadCredit, upload
 // Hosted sites on the main domain. With SITES_HOST they moved to their own origin; old links redirect there.
 app.use(`${BASE_PATH}/sites`, (req, res, next) => {
   if (!SITES_HOST) return next();
-  const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+  const protocol = requestProtocol(req);
   res.redirect(301, `${protocol}://${SITES_HOST}${req.url}`);
 }, hostedSiteHeaders, serveUploadedSites);
 
