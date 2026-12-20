@@ -9,7 +9,7 @@ HostMyPage is a small, self-hostable service for static websites. Drag an HTML f
 - **Instant hosting.** Upload a file and the site is live under its own link right away
 - **Drag and drop.** Drop an `.html`, `.htm` or `.zip` file onto the landing page
 - **Multi-file sites.** ZIP archives are extracted; a ZIP with one wrapping folder is flattened automatically
-- **Pay per upload.** 10 uploads for €0.59 via Stripe Checkout. Buyers get a credit code and need no account
+- **Pay per upload.** 100 uploads for €0.59 via Stripe Checkout. Buyers get a credit code and need no account
 - **Change sites later.** Every upload returns a private manage link that only the uploader has. It replaces the content under the same URL, free of charge and without changing the expiry date, or deletes the site after a confirmation click
 - **MCP server.** AI assistants such as Claude Code can publish, change, list and delete sites with a credit code (see [MCP server](#mcp-server))
 - **Abuse reporting.** Visitors can report a hosted site; reports are stored for review
@@ -214,7 +214,7 @@ Anyone who has this code can upload for free, so keep it out of the repository a
 ## How it works
 
 1. A user drops an `.html`, `.htm` or `.zip` file onto the landing page
-2. Without an available credit, the user buys 10 uploads in Stripe Checkout. The dropped file is kept in the browser and published right after payment
+2. Without an available credit, the user buys 100 uploads in Stripe Checkout. The dropped file is kept in the browser and published right after payment
 3. The server generates a random 8-character hex slug (e.g. `a3f1c8e2`)
 4. HTML files are saved as `index.html` in the slug directory
 5. ZIP files are validated (magic bytes, path traversal, symlinks, file count and extracted size), extracted, and flattened if they have a single root folder. They must contain `index.html` at the top level
@@ -262,7 +262,7 @@ Cursor and other clients that use `mcpServers` (VS Code uses the key `servers` i
 
 ## Payments (Stripe)
 
-An upload costs 5.9 ct, sold as a pack of **10 uploads for €0.59**. The price is defined only on the server (`CREDIT_PACK` in `server.js`). The client never sends an amount. The €0.59 price also keeps the pack above Stripe's minimum charge in the account's settlement currency (CHF 0.50), with room for exchange-rate changes.
+Uploads are sold as a pack of **100 uploads for €0.59**. The price is defined only on the server (`CREDIT_PACK` in `server.js`). The client never sends an amount. The €0.59 price also keeps the pack above Stripe's minimum charge in the account's settlement currency (CHF 0.50), with room for exchange-rate changes.
 
 ```
 Browser ──POST /api/checkout──▶ Server: order "pending" in data/payments.json, Checkout Session
@@ -357,7 +357,7 @@ Error:
 ### Credits and checkout responses
 
 ```json
-{ "paymentStatus": "completed", "code": "ABCDEFGHJKLMNPQR", "remaining": 10 }
+{ "paymentStatus": "completed", "code": "ABCDEFGHJKLMNPQR", "remaining": 100 }
 ```
 
 ```json
