@@ -136,6 +136,7 @@ const SEO_META = {
 const SITEMAP_PAGES = [
   { path: '/', changefreq: 'weekly', priority: '1.0' },
   { path: '/blog/', changefreq: 'weekly', priority: '0.8' },
+  { path: '/blog/publish-website-via-mcp', changefreq: 'monthly', priority: '0.8' },
   { path: '/blog/host-chatgpt-website', changefreq: 'monthly', priority: '0.7' },
   { path: '/blog/static-vs-dynamic-hosting', changefreq: 'monthly', priority: '0.7' },
   { path: '/blog/host-website-without-github', changefreq: 'monthly', priority: '0.7' },

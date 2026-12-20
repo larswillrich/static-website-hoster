@@ -61,6 +61,7 @@ test('serves the landing page fully translated, with MCP in title, text and FAQ 
     const markup = page.slice(page.indexOf('<body>'), page.indexOf('<script>', page.indexOf('<body>')));
     assert.ok(page.includes('<html lang="' + lang + '">'));
     assert.match(page, /<title>[^<]*MCP/);
+    assert.match(markup, /<h1>[^<]*MCP/);
     for (const name of ['description', 'keywords', 'twitter:title', 'twitter:description']) {
       assert.match(page, new RegExp('<meta name="' + name + '" content="[^"]*MCP'), lang + ' ' + name);
     }

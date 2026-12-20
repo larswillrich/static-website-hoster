@@ -1130,8 +1130,42 @@
       overflow-x: auto;
     }
 
-    .mcp-hint {
+    .header h1,
+    .header .subtitle {
+      text-wrap: balance;
+    }
+
+    .mcp-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 16px;
+      padding: 7px 14px 7px 8px;
+      font-size: 12.5px;
+      line-height: 1.4;
+      text-align: left;
       text-decoration: none;
+      color: var(--text);
+      background: var(--accent-soft);
+      border: 1px solid rgba(232, 121, 58, 0.35);
+      border-radius: 18px;
+      transition: border-color 0.2s ease;
+    }
+
+    .mcp-badge:hover {
+      border-color: var(--accent);
+    }
+
+    .mcp-badge strong {
+      padding: 2px 8px;
+      font-size: 11.5px;
+      color: #fff;
+      background: var(--accent);
+      border-radius: 12px;
+    }
+
+    .content .mcp-desc a {
+      color: var(--accent);
     }
 
     /* FAQ */
@@ -1374,8 +1408,9 @@
             <path d="M14 15.5l2-2 2 2" stroke="#e8793a" stroke-width="1.8"/>
           </svg>
         </div>
-        <h1>Instant Static Website Hosting</h1>
-        <p class="subtitle">Drop a file. Get a link. Instantly.</p>
+        <h1>Instant Static Website Hosting, Now with MCP</h1>
+        <p class="subtitle">Drop a file or let your AI assistant publish it. Get a link. Instantly.</p>
+        <a class="mcp-badge" href="#mcp"><strong>MCP</strong><span data-i18n="mcpHint">Fully automated: your AI assistant builds, publishes and deletes websites</span></a>
       </header>
 
       <div class="card">
@@ -1548,51 +1583,14 @@
       </div>
       <p class="upload-hint"><span>.html</span> or <span>.zip</span> &middot; Max <span>50 MB</span></p>
       <p class="credit-hint" id="creditHint">5.9 ct per upload · 10 uploads for €0.59</p>
-      <p class="credit-hint"><a class="credit-link mcp-hint" href="#mcp" data-i18n="mcpHint">New: let your AI assistant publish for you via MCP</a></p>
     </div>
   </main>
 
   <!-- SEO Content: How it Works -->
   <div class="content">
-    <section>
-      <h2>How It Works</h2>
-      <div class="steps">
-        <div class="step">
-          <div class="step-number">1</div>
-          <h3>Drop your file</h3>
-          <p>Drag and drop an HTML file or ZIP archive onto the upload area above.</p>
-        </div>
-        <div class="step">
-          <div class="step-number">2</div>
-          <h3>Get your link</h3>
-          <p>Your website is instantly deployed and you receive a unique shareable URL.</p>
-        </div>
-        <div class="step">
-          <div class="step-number">3</div>
-          <h3>Share it</h3>
-          <p>Copy the link and share your live static website with anyone, anywhere.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- AI Callout Section -->
-    <section class="ai-callout">
-      <h2>Built for the AI Generation</h2>
-      <p>Generated a website with an AI tool? Host it instantly. HostMyPage is the fastest way to publish AI-generated static websites. No Git, no CLI, no deploy pipeline.</p>
-      <div class="ai-tools">
-        <span class="ai-tool-tag">ChatGPT</span>
-        <span class="ai-tool-tag">Claude</span>
-        <span class="ai-tool-tag">v0</span>
-        <span class="ai-tool-tag">Bolt</span>
-        <span class="ai-tool-tag">Lovable</span>
-        <span class="ai-tool-tag">Cursor</span>
-        <span class="ai-tool-tag">Replit</span>
-      </div>
-    </section>
-
     <!-- MCP server -->
     <section id="mcp">
-      <h2 data-i18n="mcpTitle">Publish Static Websites via MCP</h2>
+      <h2 data-i18n="mcpTitle">Fully Automated Website Hosting via MCP</h2>
       <p class="mcp-desc" data-i18n="mcpDesc">HostMyPage has its own MCP server. Your AI assistant builds the website, publishes it, gives you the link and deletes it again when you ask. The whole workflow runs end to end without leaving the chat.</p>
       <div class="steps">
         <div class="step">
@@ -1614,6 +1612,43 @@
       <pre class="mcp-command"><code>claude mcp add --transport http --scope user hostmypage https://host-my-page.com/mcp \
   --header "Authorization: Bearer ABCD-EFGH-JKLM-NPQR"</code></pre>
       <p class="mcp-desc" data-i18n="mcpNote">Works with Claude Code, Cursor, VS Code and other MCP clients that can send a custom header.</p>
+      <p class="mcp-desc"><a href="./blog/publish-website-via-mcp" data-i18n="mcpGuide">Setup guide for Claude Code, Cursor and VS Code</a></p>
+    </section>
+
+    <section>
+      <h2 data-i18n="howItWorks">How It Works</h2>
+      <div class="steps">
+        <div class="step">
+          <div class="step-number">1</div>
+          <h3 data-i18n="step1Title">Drop your file</h3>
+          <p data-i18n="step1Desc">Drag and drop an HTML file or ZIP archive onto the upload area above.</p>
+        </div>
+        <div class="step">
+          <div class="step-number">2</div>
+          <h3 data-i18n="step2Title">Get your link</h3>
+          <p data-i18n="step2Desc">Your website is instantly deployed and you receive a unique shareable URL.</p>
+        </div>
+        <div class="step">
+          <div class="step-number">3</div>
+          <h3 data-i18n="step3Title">Share it</h3>
+          <p data-i18n="step3Desc">Copy the link and share your live static website with anyone, anywhere.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- AI Callout Section -->
+    <section class="ai-callout">
+      <h2>Built for the AI Generation</h2>
+      <p>Generated a website with an AI tool? Host it instantly. HostMyPage is the fastest way to publish AI-generated static websites. No Git, no CLI, no deploy pipeline.</p>
+      <div class="ai-tools">
+        <span class="ai-tool-tag">ChatGPT</span>
+        <span class="ai-tool-tag">Claude</span>
+        <span class="ai-tool-tag">v0</span>
+        <span class="ai-tool-tag">Bolt</span>
+        <span class="ai-tool-tag">Lovable</span>
+        <span class="ai-tool-tag">Cursor</span>
+        <span class="ai-tool-tag">Replit</span>
+      </div>
     </section>
 
     <!-- Features -->
@@ -2324,8 +2359,8 @@
     // ── i18n Translations ──
     const i18n = {
       en: {
-        title: 'Instant Static Website Hosting',
-        subtitle: 'Drop a file. Get a link. Instantly.',
+        title: 'Instant Static Website Hosting, Now with MCP',
+        subtitle: 'Drop a file or let your AI assistant publish it. Get a link. Instantly.',
         dropLabel: 'Drop your HTML or ZIP here',
         dropHint: 'or choose from your files',
         browse: 'Browse',
@@ -2395,12 +2430,13 @@
         faq7A: 'Yes. Through the HostMyPage MCP server, AI assistants such as Claude Code or Cursor can publish, list and delete static websites by themselves. You only buy the credit code on this page. Each published website uses one upload, deleting is free.',
         faq8Q: 'How do I connect the HostMyPage MCP server?',
         faq8A: 'Add https://host-my-page.com/mcp as an HTTP MCP server in your client and send your credit code in the header “Authorization: Bearer YOUR-CODE”. Clients that only support OAuth sign-in cannot connect yet.',
-        mcpHint: 'New: let your AI assistant publish for you via MCP',
-        mcpTitle: 'Publish Static Websites via MCP',
+        mcpHint: 'Fully automated: your AI assistant builds, publishes and deletes websites',
+        mcpTitle: 'Fully Automated Website Hosting via MCP',
         mcpDesc: 'HostMyPage has its own MCP server. Your AI assistant builds the website, publishes it, gives you the link and deletes it again when you ask. The whole workflow runs end to end without leaving the chat.',
         mcpStep1Title: 'Get a credit code', mcpStep1Desc: 'Buy 10 uploads once on this page. Your credit code is your key, no account needed.',
         mcpStep2Title: 'Connect your assistant', mcpStep2Desc: 'Add the MCP server with your code, for example with this command in Claude Code.',
         mcpStep3Title: 'Just ask', mcpStep3Desc: '“Build a landing page for my café and publish it.” Seconds later you have the live link.',
+        mcpGuide: 'Setup guide for Claude Code, Cursor and VS Code',
         mcpNote: 'Works with Claude Code, Cursor, VS Code and other MCP clients that can send a custom header.',
         cookieText: 'We use cookies for analytics to improve our service. See our <a href="./privacy">Privacy Policy</a> for details.',
         cookieDecline: 'Decline', cookieAccept: 'Accept',
@@ -2424,8 +2460,8 @@
         errCheckout: 'Could not start the payment. Please try again.'
       },
       de: {
-        title: 'Statisches Website-Hosting in Sekunden',
-        subtitle: 'Datei ablegen. Link erhalten. Sofort.',
+        title: 'Statisches Website-Hosting in Sekunden, auch per MCP',
+        subtitle: 'Datei ablegen oder vom KI-Assistenten veröffentlichen lassen. Link erhalten. Sofort.',
         dropLabel: 'HTML- oder ZIP-Datei hier ablegen',
         dropHint: 'oder aus deinen Dateien w\u00e4hlen',
         browse: 'Durchsuchen',
@@ -2495,12 +2531,13 @@
         faq7A: 'Ja. Über den MCP-Server von HostMyPage können KI-Assistenten wie Claude Code oder Cursor statische Websites selbstständig veröffentlichen, auflisten und löschen. Nur den Code kaufst du auf dieser Seite. Jede veröffentlichte Website verbraucht einen Upload, Löschen ist kostenlos.',
         faq8Q: 'Wie verbinde ich den MCP-Server von HostMyPage?',
         faq8A: 'Trage https://host-my-page.com/mcp als HTTP-MCP-Server in deinem Client ein und sende deinen Code im Header „Authorization: Bearer DEIN-CODE“. Clients, die nur eine OAuth-Anmeldung unterstützen, können sich noch nicht verbinden.',
-        mcpHint: 'Neu: Lass deinen KI-Assistenten per MCP veröffentlichen',
-        mcpTitle: 'Statische Websites per MCP veröffentlichen',
+        mcpHint: 'Vollautomatisch: Dein KI-Assistent baut, veröffentlicht und löscht Websites',
+        mcpTitle: 'Vollautomatisches Website-Hosting per MCP',
         mcpDesc: 'HostMyPage hat einen eigenen MCP-Server. Dein KI-Assistent baut die Website, veröffentlicht sie, gibt dir den Link und löscht sie auf Wunsch wieder. Der ganze Ablauf läuft durchgängig automatisiert, ohne dass du den Chat verlässt.',
         mcpStep1Title: 'Code holen', mcpStep1Desc: 'Kaufe einmal 10 Uploads auf dieser Seite. Dein Code ist dein Schlüssel, ein Konto brauchst du nicht.',
         mcpStep2Title: 'Assistenten verbinden', mcpStep2Desc: 'Füge den MCP-Server mit deinem Code hinzu, zum Beispiel mit diesem Befehl in Claude Code.',
         mcpStep3Title: 'Einfach fragen', mcpStep3Desc: '„Bau eine Landingpage für mein Café und veröffentliche sie.“ Sekunden später hast du den Link.',
+        mcpGuide: 'Anleitung für Claude Code, Cursor und VS Code (Englisch)',
         mcpNote: 'Funktioniert mit Claude Code, Cursor, VS Code und anderen MCP-Clients, die einen eigenen Header senden können.',
         cookieText: 'Wir verwenden Cookies f\u00fcr Analysen zur Verbesserung unseres Dienstes. Details in unserer <a href="./privacy">Datenschutzerkl\u00e4rung</a>.',
         cookieDecline: 'Ablehnen', cookieAccept: 'Akzeptieren',
@@ -2524,8 +2561,8 @@
         errCheckout: 'Die Zahlung konnte nicht gestartet werden. Bitte versuche es erneut.'
       },
       es: {
-        title: 'Alojamiento web est\u00e1tico al instante',
-        subtitle: 'Suelta un archivo. Obt\u00e9n un enlace. Al instante.',
+        title: 'Alojamiento web estático al instante, también con MCP',
+        subtitle: 'Suelta un archivo o deja que tu asistente de IA lo publique. Obtén un enlace. Al instante.',
         dropLabel: 'Suelta tu HTML o ZIP aqu\u00ed',
         dropHint: 'o elige de tus archivos',
         browse: 'Explorar',
@@ -2595,12 +2632,13 @@
         faq7A: 'Sí. A través del servidor MCP de HostMyPage, asistentes de IA como Claude Code o Cursor pueden publicar, listar y eliminar sitios web estáticos por sí mismos. Tú solo compras el código en esta página. Cada sitio publicado consume una subida; eliminar es gratis.',
         faq8Q: '¿Cómo conecto el servidor MCP de HostMyPage?',
         faq8A: 'Añade https://host-my-page.com/mcp como servidor MCP HTTP en tu cliente y envía tu código en la cabecera «Authorization: Bearer TU-CÓDIGO». Los clientes que solo admiten el inicio de sesión con OAuth todavía no pueden conectarse.',
-        mcpHint: 'Nuevo: deja que tu asistente de IA publique por ti mediante MCP',
-        mcpTitle: 'Publica sitios web estáticos mediante MCP',
+        mcpHint: 'Totalmente automático: tu asistente de IA crea, publica y elimina sitios web',
+        mcpTitle: 'Alojamiento web totalmente automatizado mediante MCP',
         mcpDesc: 'HostMyPage tiene su propio servidor MCP. Tu asistente de IA crea el sitio web, lo publica, te da el enlace y lo elimina cuando se lo pidas. Todo el proceso está automatizado de principio a fin, sin salir del chat.',
         mcpStep1Title: 'Consigue un código', mcpStep1Desc: 'Compra una vez 10 subidas en esta página. Tu código es tu clave, sin necesidad de cuenta.',
         mcpStep2Title: 'Conecta tu asistente', mcpStep2Desc: 'Añade el servidor MCP con tu código, por ejemplo con este comando en Claude Code.',
         mcpStep3Title: 'Solo pídelo', mcpStep3Desc: '«Crea una landing page para mi cafetería y publícala». Segundos después tienes el enlace.',
+        mcpGuide: 'Guía para Claude Code, Cursor y VS Code (en inglés)',
         mcpNote: 'Funciona con Claude Code, Cursor, VS Code y otros clientes MCP que puedan enviar una cabecera personalizada.',
         cookieText: 'Usamos cookies de an\u00e1lisis para mejorar nuestro servicio. Consulta nuestra <a href="./privacy">Pol\u00edtica de Privacidad</a>.',
         cookieDecline: 'Rechazar', cookieAccept: 'Aceptar',
@@ -2624,8 +2662,8 @@
         errCheckout: 'No se pudo iniciar el pago. Int\u00e9ntalo de nuevo.'
       },
       fr: {
-        title: 'H\u00e9bergement web statique instantan\u00e9',
-        subtitle: 'D\u00e9posez un fichier. Recevez un lien. Instantan\u00e9ment.',
+        title: 'Hébergement web statique instantané, aussi via MCP',
+        subtitle: 'Déposez un fichier ou laissez votre assistant IA le publier. Recevez un lien. Instantanément.',
         dropLabel: 'D\u00e9posez votre HTML ou ZIP ici',
         dropHint: 'ou choisissez dans vos fichiers',
         browse: 'Parcourir',
@@ -2695,12 +2733,13 @@
         faq7A: 'Oui. Grâce au serveur MCP de HostMyPage, des assistants IA comme Claude Code ou Cursor peuvent publier, lister et supprimer des sites statiques de façon autonome. Vous achetez seulement le code sur cette page. Chaque site publié utilise un envoi, la suppression est gratuite.',
         faq8Q: 'Comment connecter le serveur MCP de HostMyPage ?',
         faq8A: 'Ajoutez https://host-my-page.com/mcp comme serveur MCP HTTP dans votre client et envoyez votre code dans l’en-tête « Authorization: Bearer VOTRE-CODE ». Les clients qui ne prennent en charge que la connexion OAuth ne peuvent pas encore se connecter.',
-        mcpHint: 'Nouveau : laissez votre assistant IA publier pour vous via MCP',
-        mcpTitle: 'Publiez des sites web statiques via MCP',
+        mcpHint: 'Entièrement automatisé : votre assistant IA crée, publie et supprime des sites web',
+        mcpTitle: 'Hébergement web entièrement automatisé via MCP',
         mcpDesc: 'HostMyPage dispose de son propre serveur MCP. Votre assistant IA crée le site web, le publie, vous donne le lien et le supprime à votre demande. Tout le processus est automatisé de bout en bout, sans quitter le chat.',
         mcpStep1Title: 'Obtenez un code', mcpStep1Desc: 'Achetez une fois 10 envois sur cette page. Votre code est votre clé, aucun compte requis.',
         mcpStep2Title: 'Connectez votre assistant', mcpStep2Desc: 'Ajoutez le serveur MCP avec votre code, par exemple avec cette commande dans Claude Code.',
         mcpStep3Title: 'Demandez, c’est tout', mcpStep3Desc: '« Crée une landing page pour mon café et publie-la. » Quelques secondes plus tard, vous avez le lien.',
+        mcpGuide: 'Guide pour Claude Code, Cursor et VS Code (en anglais)',
         mcpNote: 'Compatible avec Claude Code, Cursor, VS Code et les autres clients MCP capables d’envoyer un en-tête personnalisé.',
         cookieText: 'Nous utilisons des cookies d\u2019analyse pour am\u00e9liorer notre service. Consultez notre <a href="./privacy">Politique de Confidentialit\u00e9</a>.',
         cookieDecline: 'Refuser', cookieAccept: 'Accepter',
@@ -2724,8 +2763,8 @@
         errCheckout: 'Impossible de lancer le paiement. Veuillez r\u00e9essayer.'
       },
       ru: {
-        title: '\u041c\u0433\u043d\u043e\u0432\u0435\u043d\u043d\u044b\u0439 \u0445\u043e\u0441\u0442\u0438\u043d\u0433 \u0441\u0442\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438\u0445 \u0441\u0430\u0439\u0442\u043e\u0432',
-        subtitle: '\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0435 \u0444\u0430\u0439\u043b. \u041f\u043e\u043b\u0443\u0447\u0438\u0442\u0435 \u0441\u0441\u044b\u043b\u043a\u0443. \u041c\u0433\u043d\u043e\u0432\u0435\u043d\u043d\u043e.',
+        title: 'Мгновенный хостинг статических сайтов, теперь с MCP',
+        subtitle: 'Загрузите файл или поручите публикацию ИИ-ассистенту. Получите ссылку. Мгновенно.',
         dropLabel: '\u041f\u0435\u0440\u0435\u0442\u0430\u0449\u0438\u0442\u0435 HTML \u0438\u043b\u0438 ZIP \u0441\u044e\u0434\u0430',
         dropHint: '\u0438\u043b\u0438 \u0432\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0438\u0437 \u0444\u0430\u0439\u043b\u043e\u0432',
         browse: '\u041e\u0431\u0437\u043e\u0440',
@@ -2795,12 +2834,13 @@
         faq7A: 'Да. Через MCP-сервер HostMyPage ИИ-ассистенты, например Claude Code или Cursor, могут самостоятельно публиковать, просматривать и удалять статические сайты. Вам нужно только купить код на этой странице. Каждый опубликованный сайт расходует одну загрузку, удаление бесплатно.',
         faq8Q: 'Как подключить MCP-сервер HostMyPage?',
         faq8A: 'Добавьте https://host-my-page.com/mcp в свой клиент как HTTP MCP-сервер и передавайте код в заголовке «Authorization: Bearer ВАШ-КОД». Клиенты, которые поддерживают только вход через OAuth, пока не могут подключиться.',
-        mcpHint: 'Новое: ваш ИИ-ассистент публикует сайты через MCP',
-        mcpTitle: 'Публикация статических сайтов через MCP',
+        mcpHint: 'Полностью автоматически: ИИ-ассистент создаёт, публикует и удаляет сайты',
+        mcpTitle: 'Полностью автоматический хостинг сайтов через MCP',
         mcpDesc: 'У HostMyPage есть собственный MCP-сервер. Ваш ИИ-ассистент создаёт сайт, публикует его, присылает ссылку и удаляет сайт по вашей просьбе. Весь процесс полностью автоматизирован, и вам не нужно выходить из чата.',
         mcpStep1Title: 'Получите код', mcpStep1Desc: 'Один раз купите 10 загрузок на этой странице. Код служит ключом, аккаунт не нужен.',
         mcpStep2Title: 'Подключите ассистента', mcpStep2Desc: 'Добавьте MCP-сервер со своим кодом, например этой командой в Claude Code.',
         mcpStep3Title: 'Просто попросите', mcpStep3Desc: '«Сделай лендинг для моего кафе и опубликуй его». Через несколько секунд у вас есть ссылка.',
+        mcpGuide: 'Инструкция для Claude Code, Cursor и VS Code (на английском)',
         mcpNote: 'Работает с Claude Code, Cursor, VS Code и другими MCP-клиентами, которые могут отправлять собственный заголовок.',
         cookieText: '\u041c\u044b \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u0435\u043c \u0430\u043d\u0430\u043b\u0438\u0442\u0438\u0447\u0435\u0441\u043a\u0438\u0435 cookies. \u041f\u043e\u0434\u0440\u043e\u0431\u043d\u0435\u0435 \u0432 <a href="./privacy">\u041f\u043e\u043b\u0438\u0442\u0438\u043a\u0435 \u041a\u043e\u043d\u0444\u0438\u0434\u0435\u043d\u0446\u0438\u0430\u043b\u044c\u043d\u043e\u0441\u0442\u0438</a>.',
         cookieDecline: '\u041e\u0442\u043a\u043b\u043e\u043d\u0438\u0442\u044c', cookieAccept: '\u041f\u0440\u0438\u043d\u044f\u0442\u044c',
@@ -2824,8 +2864,8 @@
         errCheckout: '\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043d\u0430\u0447\u0430\u0442\u044c \u043e\u043f\u043b\u0430\u0442\u0443. \u041f\u043e\u043f\u0440\u043e\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.'
       },
       zh: {
-        title: '\u5373\u65f6\u9759\u6001\u7f51\u7ad9\u6258\u7ba1',
-        subtitle: '\u62d6\u5165\u6587\u4ef6,\u83b7\u53d6\u94fe\u63a5,\u7acb\u5373\u4e0a\u7ebf\u3002',
+        title: '即时静态网站托管，支持 MCP',
+        subtitle: '拖入文件，或让 AI 助手代为发布。获取链接，立即上线。',
         dropLabel: '\u5c06HTML\u6216ZIP\u6587\u4ef6\u62d6\u653e\u5230\u8fd9\u91cc',
         dropHint: '\u6216\u4ece\u6587\u4ef6\u4e2d\u9009\u62e9',
         browse: '\u6d4f\u89c8',
@@ -2895,12 +2935,13 @@
         faq7A: '可以。通过 HostMyPage 的 MCP 服务器，Claude Code、Cursor 等 AI 助手可以自行发布、列出和删除静态网站。您只需在本页购买兑换码。每发布一个网站消耗一次上传，删除免费。',
         faq8Q: '如何连接 HostMyPage 的 MCP 服务器？',
         faq8A: '在客户端中将 https://host-my-page.com/mcp 添加为 HTTP MCP 服务器，并在请求头“Authorization: Bearer 您的兑换码”中发送兑换码。仅支持 OAuth 登录的客户端目前无法连接。',
-        mcpHint: '新功能：让 AI 助手通过 MCP 为您发布网站',
-        mcpTitle: '通过 MCP 发布静态网站',
+        mcpHint: '全自动：AI 助手为您创建、发布和删除网站',
+        mcpTitle: '通过 MCP 实现全自动网站托管',
         mcpDesc: 'HostMyPage 拥有自己的 MCP 服务器。您的 AI 助手可以创建网站、发布网站、提供链接，并在您需要时将其删除。整个流程端到端自动化，无需离开聊天窗口。',
         mcpStep1Title: '获取兑换码', mcpStep1Desc: '在本页一次性购买 10 次上传。兑换码就是您的密钥，无需账户。',
         mcpStep2Title: '连接您的助手', mcpStep2Desc: '使用兑换码添加 MCP 服务器，例如在 Claude Code 中运行以下命令。',
         mcpStep3Title: '直接提出需求', mcpStep3Desc: '“为我的咖啡馆制作一个着陆页并发布。”几秒钟后即可获得链接。',
+        mcpGuide: 'Claude Code、Cursor 和 VS Code 设置指南（英文）',
         mcpNote: '适用于 Claude Code、Cursor、VS Code 以及其他可以发送自定义请求头的 MCP 客户端。',
         cookieText: '\u6211\u4eec\u4f7f\u7528\u5206\u6790cookies\u6765\u6539\u5584\u670d\u52a1\u3002\u8be6\u60c5\u8bf7\u53c2\u9605<a href="./privacy">\u9690\u79c1\u653f\u7b56</a>\u3002',
         cookieDecline: '\u62d2\u7edd', cookieAccept: '\u63a5\u53d7',
@@ -2979,14 +3020,6 @@
       document.querySelector('.upload-hint').innerHTML = t.uploadHint;
       renderCreditHint();
       renderCreditBoxes();
-
-      // How It Works
-      const steps = document.querySelectorAll('.step');
-      const sectionHeadings = document.querySelectorAll('.content > section > h2');
-      if (sectionHeadings[0]) sectionHeadings[0].textContent = t.howItWorks;
-      if (steps[0]) { steps[0].querySelector('h3').textContent = t.step1Title; steps[0].querySelector('p').textContent = t.step1Desc; }
-      if (steps[1]) { steps[1].querySelector('h3').textContent = t.step2Title; steps[1].querySelector('p').textContent = t.step2Desc; }
-      if (steps[2]) { steps[2].querySelector('h3').textContent = t.step3Title; steps[2].querySelector('p').textContent = t.step3Desc; }
 
       // AI Callout
       const aiCallout = document.querySelector('.ai-callout');

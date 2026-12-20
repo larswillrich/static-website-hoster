@@ -231,7 +231,7 @@ claude mcp add --transport http --scope user hostmypage https://host-my-page.com
   --header "Authorization: Bearer ABCD-EFGH-JKLM-NPQR"
 ```
 
-Any other client that supports remote servers with custom headers:
+Cursor and other clients that use `mcpServers` (VS Code uses the key `servers` in `.vscode/mcp.json` instead):
 
 ```json
 {
