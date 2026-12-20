@@ -5,7 +5,7 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci --omit=dev
 
-COPY server.js ./
+COPY server.js mcp.js ./
 COPY public/ ./public/
 COPY scripts/ ./scripts/
 

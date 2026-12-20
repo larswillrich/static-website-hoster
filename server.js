@@ -4,8 +4,10 @@ const AdmZip = require('adm-zip');
 const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
+const vm = require('vm');
 const rateLimit = require('express-rate-limit');
 const Stripe = require('stripe');
+const { mountMcp } = require('./mcp');
 
 const app = express();
 app.enable('strict routing');
@@ -99,28 +101,34 @@ const LOCALE_MAP = {
 
 const SEO_META = {
   en: {
-    title: 'HostMyPage — Instant Static Website Hosting, No Signup',
-    description: 'Put your static website online in seconds. Drag and drop an HTML file or ZIP archive and get a shareable link. No signup, no setup.'
+    title: 'HostMyPage — Instant Static Website Hosting, Now with MCP',
+    description: 'Put your static website online in seconds: drop an HTML or ZIP file, or let your AI assistant publish it via MCP. Shareable link, no signup.',
+    keywords: 'instant static website hosting, static website hosting without signup, host HTML file online, drag and drop website hosting, static site hosting, host static website, AI website hosting, portfolio hosting, landing page hosting, deploy static site, MCP server website hosting, publish website via MCP, Claude Code website hosting, Cursor deploy website'
   },
   de: {
-    title: 'HostMyPage — Statisches Website-Hosting in Sekunden, ohne Anmeldung',
-    description: 'Bring deine statische Website in Sekunden online. HTML-Datei oder ZIP per Drag & Drop hochladen und sofort einen teilbaren Link erhalten. Ohne Anmeldung, ohne Einrichtung.'
+    title: 'HostMyPage — Statisches Website-Hosting in Sekunden, auch per MCP',
+    description: 'Bring deine statische Website in Sekunden online: HTML oder ZIP hochladen oder den KI-Assistenten per MCP veröffentlichen lassen. Ohne Anmeldung.',
+    keywords: 'statische Website hosten, HTML-Datei online stellen, Website hochladen ohne Anmeldung, statisches Website-Hosting, KI-Website hosten, Website per MCP veröffentlichen, MCP-Server Website-Hosting, Claude Code Website veröffentlichen'
   },
   es: {
-    title: 'HostMyPage — Alojamiento web estático al instante, sin registro',
-    description: 'Publica tu sitio web estático en segundos. Arrastra y suelta un archivo HTML o ZIP y obtén un enlace para compartir. Sin registro ni configuración.'
+    title: 'HostMyPage — Alojamiento web estático al instante, también con MCP',
+    description: 'Publica tu sitio web estático en segundos: sube un archivo HTML o ZIP, o deja que tu asistente de IA lo publique mediante MCP. Sin registro.',
+    keywords: 'alojar sitio web estático, subir archivo HTML, alojamiento web sin registro, hosting estático, alojar web creada con IA, publicar sitio web con MCP, servidor MCP hosting web, Claude Code publicar web'
   },
   fr: {
-    title: 'HostMyPage — Hébergement web statique instantané, sans inscription',
-    description: 'Mettez votre site web statique en ligne en quelques secondes. Glissez-déposez un fichier HTML ou ZIP et obtenez un lien partageable. Sans inscription ni configuration.'
+    title: 'HostMyPage — Hébergement web statique instantané, aussi via MCP',
+    description: 'Mettez votre site statique en ligne en quelques secondes : déposez un fichier HTML ou ZIP, ou laissez votre assistant IA le publier via MCP. Sans inscription.',
+    keywords: 'héberger un site statique, mettre en ligne un fichier HTML, hébergement web sans inscription, hébergement statique, héberger un site créé par IA, publier un site via MCP, serveur MCP hébergement web, Claude Code publier un site'
   },
   ru: {
-    title: 'HostMyPage — Мгновенный хостинг статических сайтов без регистрации',
-    description: 'Разместите статический сайт за секунды. Перетащите HTML-файл или ZIP-архив и получите ссылку. Без регистрации и настройки.'
+    title: 'HostMyPage — Мгновенный хостинг статических сайтов, теперь с MCP',
+    description: 'Разместите статический сайт за секунды: загрузите HTML или ZIP либо поручите публикацию ИИ-ассистенту через MCP. Ссылка сразу, без регистрации.',
+    keywords: 'хостинг статических сайтов, разместить HTML-файл, хостинг без регистрации, опубликовать сайт от ИИ, публикация сайта через MCP, MCP-сервер хостинг сайтов, Claude Code опубликовать сайт'
   },
   zh: {
-    title: 'HostMyPage — 即时静态网站托管，无需注册',
-    description: '几秒内让您的静态网站上线。拖放 HTML 文件或 ZIP 压缩包，立即获得分享链接。无需注册，无需配置。'
+    title: 'HostMyPage — 即时静态网站托管，支持 MCP',
+    description: '几秒内让您的静态网站上线：上传 HTML 或 ZIP 文件，或让 AI 助手通过 MCP 自动发布。立即获得分享链接，无需注册。',
+    keywords: '静态网站托管, 在线托管HTML文件, 免注册网站托管, AI网站托管, 通过MCP发布网站, MCP服务器网站托管, Claude Code 发布网站'
   }
 };
 
@@ -142,6 +150,47 @@ if (process.env.NODE_ENV !== 'production') {
       console.log('index.html template reloaded');
     } catch {}
   });
+}
+
+// Crawlers should get each language subdomain's text without running JavaScript. The page's own i18n object
+// is the single source: every text node that equals an English string is replaced with its translation,
+// and the FAQ structured data is rebuilt from the same strings.
+const I18N_HTML_KEYS = ['subtitle', 'uploadHint', 'cookieText', 'footerLine']; // contain markup, the page sets them as innerHTML
+let localizedCache = { template: null, pages: {} };
+
+function localizedTemplate(lang) {
+  if (localizedCache.template !== indexHtmlTemplate) localizedCache = { template: indexHtmlTemplate, pages: {} };
+  localizedCache.pages[lang] ??= localizeTemplate(indexHtmlTemplate, lang);
+  return localizedCache.pages[lang];
+}
+
+function localizeTemplate(template, lang) {
+  const source = /const i18n = (\{[\s\S]*?\n    \});/.exec(template);
+  if (lang === DEFAULT_LANG || !source) return template;
+  const bodyStart = template.indexOf('<body>');
+  const scriptStart = template.indexOf('<script>', bodyStart);
+  const i18n = vm.runInNewContext(`(${source[1]})`);
+  const en = i18n[DEFAULT_LANG];
+  const t = i18n[lang];
+
+  const texts = new Map();
+  for (const key of Object.keys(en)) {
+    if (t[key] && !I18N_HTML_KEYS.includes(key)) texts.set(en[key], escapeHtml(t[key]));
+  }
+  let markup = template.slice(bodyStart, scriptStart);
+  // First the strings with markup, because the second step would translate the link text inside them
+  for (const key of I18N_HTML_KEYS) markup = markup.replace(`>${en[key]}<`, () => `>${t[key]}<`);
+  markup = markup.replace(/>([^<>]+)(?=<)/g, (match, text) => texts.has(text) ? `>${texts.get(text)}` : match);
+
+  const questions = [];
+  for (let i = 1; t[`faq${i}Q`]; i++) {
+    questions.push({ '@type': 'Question', name: t[`faq${i}Q`], acceptedAnswer: { '@type': 'Answer', text: t[`faq${i}A`] } });
+  }
+  const faq = JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', inLanguage: lang, mainEntity: questions });
+  const head = template.slice(0, bodyStart)
+    .replace(/<script type="application\/ld\+json">\s*\{\s*"@context": "https:\/\/schema\.org",\s*"@type": "FAQPage"[\s\S]*?<\/script>/,
+      () => `<script type="application/ld+json">${faq}</script>`);
+  return head + markup + template.slice(scriptStart);
 }
 
 // Helper: build subdomain URL for a language
@@ -385,6 +434,13 @@ function findPaidOrderByCode(store, code) {
   return Object.values(store.orders).find(order => order.paymentStatus === 'completed' && order.code === code);
 }
 
+// Balance of a credit code, or null if the code is unknown
+function getCredits(code) {
+  if (isOwnerCode(code)) return { remaining: OWNER_CREDITS_REMAINING, unlimited: true };
+  const order = findPaidOrderByCode(loadPayments(), code);
+  return order ? { remaining: order.remaining } : null;
+}
+
 // Uses one upload credit. Returns the remaining credits, or null if none were left.
 function consumeUploadCredit(code) {
   if (isOwnerCode(code)) return OWNER_CREDITS_REMAINING; // the owner key is never used up
@@ -575,10 +631,9 @@ app.get(`${BASE_PATH}/api/checkout/status/:sessionId`, creditLookupLimiter, (req
 // Remaining uploads for a credit code (sent as a header so it doesn't end up in URLs or logs)
 app.get(`${BASE_PATH}/api/credits`, creditLookupLimiter, (req, res) => {
   const code = normalizeCreditCode(req.headers['x-credit-code']);
-  if (isOwnerCode(code)) return res.json({ remaining: OWNER_CREDITS_REMAINING, unlimited: true });
-  const order = findPaidOrderByCode(loadPayments(), code);
-  if (!order) return res.status(404).json({ error: 'Unknown credit code.' });
-  res.json({ remaining: order.remaining });
+  const credits = getCredits(code);
+  if (!credits) return res.status(404).json({ error: 'Unknown credit code.' });
+  res.json(credits);
 });
 
 const NO_CREDITS_ERROR = 'No upload credits left. Get 10 uploads for €0.59 to continue.';
@@ -689,7 +744,7 @@ app.get(`${BASE_PATH}/`, (req, res) => {
   const locale = LOCALE_MAP[lang] || LOCALE_MAP[DEFAULT_LANG];
   const canonicalUrl = langUrl(lang, '/', protocol);
 
-  let html = indexHtmlTemplate;
+  let html = localizedTemplate(lang);
 
   // Set lang attribute
   html = html.replace('<html lang="en">', `<html lang="${lang}">`);
@@ -705,6 +760,11 @@ app.get(`${BASE_PATH}/`, (req, res) => {
     /<meta name="description" content="[^"]*">/,
     `<meta name="description" content="${meta.description}">`
   );
+
+  // Replace keywords and the Twitter card texts
+  html = html.replace(/(<meta name="keywords" content=")[^"]*/, `$1${meta.keywords}`);
+  html = html.replace(/(<meta name="twitter:title" content=")[^"]*/, `$1${meta.title}`);
+  html = html.replace(/(<meta name="twitter:description" content=")[^"]*/, `$1${meta.description}`);
 
   // Replace canonical URL
   html = html.replace(
@@ -900,8 +960,8 @@ function safeExtractZip(zipPath, destDir) {
       return { error: 'ZIP contains path traversal entries.' };
     }
 
-    // Symlink protection
-    if (entry.header.attr && (entry.header.attr & 0xA0000000) !== 0) {
+    // Symlink protection: the upper 16 bits hold the Unix file mode, 0xA000 is the symlink type (0x8000 a regular file)
+    if (((entry.header.attr >>> 16) & 0xF000) === 0xA000) {
       return { error: 'ZIP contains symbolic links.' };
     }
 
@@ -1308,6 +1368,185 @@ function removeTempUpload(req) {
   if (req.file) fs.unlink(req.file.path, () => {});
 }
 
+// --- Publishing, shared by the web upload and the MCP server ---
+// An error with a status is meant for the user, everything else is an internal failure.
+function publishError(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
+// Creates a site: writeFiles fills the directory, then the scan runs and one credit is used.
+// Throws and leaves nothing behind if any step fails. mcp: the site can be listed and deleted with the credit code.
+function publishSite(req, code, { writeFiles, fileSize, fileType, mcp = false }) {
+  const slug = generateSlug();
+  const siteDir = path.join(UPLOADS_DIR, slug);
+  try {
+    fs.mkdirSync(siteDir, { recursive: true });
+    writeFiles(siteDir);
+
+    // Scan uploaded content for suspicious patterns
+    const scanResult = scanDirectory(siteDir);
+    if (scanResult) {
+      console.warn(`Upload rejected (slug ${slug}): ${scanResult}`);
+      throw publishError(400, 'Upload rejected: suspicious content detected. If you believe this is a mistake, please contact support.');
+    }
+
+    // Private delete link for the uploader. The token lives in data/, outside the web-served uploads.
+    const deleteToken = crypto.randomBytes(32).toString('hex');
+    const createdAt = new Date();
+    saveSiteMeta(slug, { deleteToken, createdAt: createdAt.toISOString(), ...(mcp && { codeHash: hashCreditCode(code) }) });
+
+    // Use one credit. Checked again because the code may have been used up while this upload was in flight.
+    const remaining = consumeUploadCredit(code);
+    if (remaining === null) throw publishError(402, NO_CREDITS_ERROR);
+
+    // Log upload event (DSGVO-compliant)
+    logAnalyticsEvent('upload', {
+      ipHash: hashIP(getClientIP(req)),
+      userAgent: req.headers['user-agent'] || '',
+      fileSize,
+      fileType,
+      referrer: req.headers['referer'] || req.headers['referrer'] || '',
+      slug,
+      ...(mcp && { via: 'mcp' })
+    });
+
+    return {
+      url: siteUrl(req, slug),
+      deleteUrl: siteDeleteUrl(req, slug, deleteToken),
+      slug,
+      expiresAt: siteExpiry(createdAt),
+      remaining,
+      unlimited: isOwnerCode(code)
+    };
+  } catch (err) {
+    fs.rmSync(siteDir, { recursive: true, force: true });
+    deleteSiteMeta(slug);
+    throw err;
+  }
+}
+
+function siteExpiry(createdAt) {
+  return new Date(new Date(createdAt).getTime() + SITE_MAX_AGE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+}
+
+// Publishes the HTML or ZIP file that multer stored, and always removes the temp file
+function publishUpload(req, code) {
+  if (!req.file) throw publishError(400, 'No file uploaded.');
+  const { path: tmpPath, originalname, mimetype, size } = req.file;
+  const isHtml = originalname.endsWith('.html') || originalname.endsWith('.htm') || mimetype === 'text/html';
+  try {
+    return publishSite(req, code, {
+      fileSize: size,
+      fileType: isHtml ? 'html' : 'zip',
+      mcp: req.path.startsWith(`${BASE_PATH}/mcp/`),
+      writeFiles: (siteDir) => {
+        if (isHtml) fs.copyFileSync(tmpPath, path.join(siteDir, 'index.html'));
+        else extractSiteZip(tmpPath, siteDir);
+      }
+    });
+  } finally {
+    fs.rmSync(tmpPath, { force: true });
+  }
+}
+
+function extractSiteZip(zipPath, siteDir) {
+  // Validate magic bytes (ensure it's actually a ZIP)
+  if (!validateMagicBytes(zipPath, 'zip')) throw publishError(400, 'Invalid ZIP file.');
+
+  // Safe ZIP extraction (Zip Slip, symlink, and bomb protection)
+  const extractResult = safeExtractZip(zipPath, siteDir);
+  if (extractResult.error) throw publishError(400, extractResult.error);
+
+  // Flatten single-root-folder ZIPs
+  const entries = fs.readdirSync(siteDir);
+  if (entries.length === 1) {
+    const singleEntry = path.join(siteDir, entries[0]);
+    if (fs.statSync(singleEntry).isDirectory()) {
+      for (const f of fs.readdirSync(singleEntry)) {
+        fs.renameSync(path.join(singleEntry, f), path.join(siteDir, f));
+      }
+      fs.rmSync(singleEntry, { recursive: true, force: true });
+    }
+  }
+
+  if (!fs.existsSync(path.join(siteDir, 'index.html'))) {
+    throw publishError(400, 'Your ZIP must contain an index.html at the root level.');
+  }
+}
+
+// Publishes file contents sent by an MCP client: [{ path, data: Buffer }]
+function publishFiles(req, code, files) {
+  const seen = new Set();
+  for (const { path: filePath } of files) {
+    const valid = !/[\\\0]/.test(filePath) && filePath.split('/').every(part => part && part !== '.' && part !== '..');
+    if (!valid) throw publishError(400, `Invalid file path: ${filePath}`);
+    if (seen.has(filePath)) throw publishError(400, `Duplicate file path: ${filePath}`);
+    seen.add(filePath);
+  }
+  if (!seen.has('index.html')) throw publishError(400, 'The site must contain an index.html at the root level.');
+  for (const filePath of seen) {
+    const parts = filePath.split('/');
+    while (parts.pop() && parts.length) {
+      if (seen.has(parts.join('/'))) throw publishError(400, `${parts.join('/')} is both a file and a folder.`);
+    }
+  }
+
+  return publishSite(req, code, {
+    fileSize: files.reduce((sum, f) => sum + f.data.length, 0),
+    fileType: files.length === 1 ? 'html' : 'files',
+    mcp: true,
+    writeFiles: (siteDir) => {
+      for (const f of files) {
+        const target = path.join(siteDir, f.path);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, f.data);
+      }
+    }
+  });
+}
+
+// Sites published through MCP remember a hash of the credit code, so the same code can list and delete them.
+// The code has 80 bits of randomness, so a plain hash can't be reversed by guessing.
+function hashCreditCode(code) {
+  return crypto.createHash('sha256').update(code).digest('hex');
+}
+
+function listSitesByCode(req, code) {
+  const codeHash = hashCreditCode(code);
+  return fs.readdirSync(SITES_META_DIR)
+    .filter(name => name.endsWith('.json'))
+    .map(name => ({ slug: name.slice(0, -5), meta: loadSiteMeta(name.slice(0, -5)) }))
+    .filter(({ slug, meta }) => meta?.codeHash === codeHash && fs.existsSync(path.join(UPLOADS_DIR, slug)))
+    .sort((a, b) => b.meta.createdAt.localeCompare(a.meta.createdAt))
+    .map(({ slug, meta }) => ({
+      slug,
+      url: siteUrl(req, slug),
+      createdAt: meta.createdAt,
+      expiresAt: siteExpiry(meta.createdAt),
+      deleteUrl: siteDeleteUrl(req, slug, meta.deleteToken)
+    }));
+}
+
+function removeSite(slug) {
+  fs.rmSync(path.join(UPLOADS_DIR, slug), { recursive: true, force: true });
+  deleteSiteMeta(slug);
+}
+
+function deleteSiteByCode(slug, code) {
+  const meta = loadSiteMeta(slug);
+  if (!meta?.codeHash || meta.codeHash !== hashCreditCode(code)) return false;
+  removeSite(slug);
+  console.log(`MCP delete: slug ${slug}`);
+  return true;
+}
+
+function deleteSiteByToken(slug, token) {
+  if (!validDeleteRequest(slug, token)) return false;
+  removeSite(slug);
+  console.log(`MCP delete: slug ${slug}`);
+  return true;
+}
+
 // Upload endpoint
 // Order matters: without a paid credit the answer is always 402 (the page asks for payment), never a rate limit.
 // creditLookupLimiter only stops floods; uploadLimiter only applies to attempts with a valid credit.
@@ -1341,116 +1580,20 @@ app.post(`${BASE_PATH}/upload`, creditLookupLimiter, requireUploadCredit, upload
     }
   }
 
-  if (!req.file) {
-    return res.status(400).json({ success: false, error: 'No file uploaded.' });
-  }
-
-  const slug = generateSlug();
-  const siteDir = path.join(UPLOADS_DIR, slug);
-  const isHtml = req.file.originalname.endsWith('.html') || req.file.originalname.endsWith('.htm') || req.file.mimetype === 'text/html';
-
   try {
-    fs.mkdirSync(siteDir, { recursive: true });
-
-    if (isHtml) {
-      // Single HTML file — save as index.html (copyFile + unlink to support cross-device moves)
-      fs.copyFileSync(req.file.path, path.join(siteDir, 'index.html'));
-      fs.unlinkSync(req.file.path);
-    } else {
-      // Validate magic bytes (ensure it's actually a ZIP)
-      if (!validateMagicBytes(req.file.path, 'zip')) {
-        fs.rmSync(siteDir, { recursive: true, force: true });
-        try { fs.unlinkSync(req.file.path); } catch {}
-        return res.status(400).json({
-          success: false,
-          error: 'Invalid ZIP file.'
-        });
-      }
-
-      // Safe ZIP extraction (Zip Slip, symlink, and bomb protection)
-      const extractResult = safeExtractZip(req.file.path, siteDir);
-      if (extractResult.error) {
-        fs.rmSync(siteDir, { recursive: true, force: true });
-        try { fs.unlinkSync(req.file.path); } catch {}
-        return res.status(400).json({
-          success: false,
-          error: extractResult.error
-        });
-      }
-
-      // Flatten single-root-folder ZIPs
-      const entries = fs.readdirSync(siteDir);
-      if (entries.length === 1) {
-        const singleEntry = path.join(siteDir, entries[0]);
-        if (fs.statSync(singleEntry).isDirectory()) {
-          const innerFiles = fs.readdirSync(singleEntry);
-          for (const f of innerFiles) {
-            fs.renameSync(path.join(singleEntry, f), path.join(siteDir, f));
-          }
-          fs.rmSync(singleEntry, { recursive: true, force: true });
-        }
-      }
-
-      // Verify index.html exists in ZIP
-      if (!fs.existsSync(path.join(siteDir, 'index.html'))) {
-        fs.rmSync(siteDir, { recursive: true, force: true });
-        return res.status(400).json({
-          success: false,
-          error: 'Your ZIP must contain an index.html at the root level.'
-        });
-      }
-
-      // Clean up temp file
-      fs.unlinkSync(req.file.path);
-    }
-
-    // Scan uploaded content for suspicious patterns
-    const scanResult = scanDirectory(siteDir);
-    if (scanResult) {
-      console.warn(`Upload rejected (slug ${slug}): ${scanResult}`);
-      fs.rmSync(siteDir, { recursive: true, force: true });
-      return res.status(400).json({
-        success: false,
-        error: 'Upload rejected: suspicious content detected. If you believe this is a mistake, please contact support.'
-      });
-    }
-
-    // Private delete link for the uploader. The token lives in data/, outside the web-served uploads.
-    const deleteToken = crypto.randomBytes(32).toString('hex');
-    saveSiteMeta(slug, { deleteToken, createdAt: new Date().toISOString() });
-
-    // Use one credit. Checked again because the code may have been used up while this upload was in flight.
-    const remaining = consumeUploadCredit(req.creditCode);
-    if (remaining === null) {
-      fs.rmSync(siteDir, { recursive: true, force: true });
-      deleteSiteMeta(slug);
-      return res.status(402).json({ success: false, error: NO_CREDITS_ERROR });
-    }
-
-    const url = siteUrl(req, slug);
-    const deleteUrl = siteDeleteUrl(req, slug, deleteToken);
-
-    // Log upload event (DSGVO-compliant)
-    logAnalyticsEvent('upload', {
-      ipHash: hashIP(getClientIP(req)),
-      userAgent: req.headers['user-agent'] || '',
-      fileSize: req.file.size,
-      fileType: isHtml ? 'html' : 'zip',
-      referrer: req.headers['referer'] || req.headers['referrer'] || '',
-      slug
-    });
-
-    res.json({ success: true, url, deleteUrl, slug, remaining, unlimited: isOwnerCode(req.creditCode) });
+    res.json({ success: true, ...publishUpload(req, req.creditCode) });
   } catch (err) {
-    console.error('Upload error:', err);
-    // Clean up on failure
-    if (fs.existsSync(siteDir)) {
-      fs.rmSync(siteDir, { recursive: true, force: true });
-    }
-    deleteSiteMeta(slug);
-    try { fs.unlinkSync(req.file.path); } catch {}
-    res.status(400).json({ success: false, error: 'Failed to process uploaded file.' });
+    if (!err.status) console.error('Upload error:', err);
+    res.status(err.status || 400).json({ success: false, error: err.status ? err.message : 'Failed to process uploaded file.' });
   }
+});
+
+// MCP server for AI assistants: publish, list and delete sites with a credit code
+mountMcp(app, {
+  basePath: BASE_PATH, upload, uploadLimiter, maxFiles: MAX_ZIP_FILES,
+  normalizeCreditCode, isOwnerCode, getCredits,
+  publishFiles, publishUpload, listSitesByCode, deleteSiteByCode, deleteSiteByToken,
+  publicBaseUrl: (req) => `${requestProtocol(req)}://${getMainDomainHost(req)}${BASE_PATH}`,
 });
 
 // Hosted sites on the main domain. With SITES_HOST they moved to their own origin; old links redirect there.
@@ -1558,7 +1701,7 @@ app.get(`${BASE_PATH}/api/analytics`, requireAdmin, (req, res) => {
   });
 
   // --- File types distribution ---
-  const fileTypes = { html: 0, zip: 0 };
+  const fileTypes = { html: 0, zip: 0 }; // several files sent through MCP count as zip
   uploads.forEach(e => {
     if (e.fileType === 'html') fileTypes.html++;
     else fileTypes.zip++;

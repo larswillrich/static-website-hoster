@@ -11,11 +11,12 @@ HostMyPage is a small, self-hostable service for static websites. Drag an HTML f
 - **Multi-file sites.** ZIP archives are extracted; a ZIP with one wrapping folder is flattened automatically
 - **Pay per upload.** 10 uploads for €0.59 via Stripe Checkout. Buyers get a credit code and need no account
 - **Private delete link.** Every upload returns a delete link that only the uploader has. Deleting needs a confirmation click
+- **MCP server.** AI assistants such as Claude Code can publish, list and delete sites with a credit code (see [MCP server](#mcp-server))
 - **Abuse reporting.** Visitors can report a hosted site; reports are stored for review
 - **Content scanning.** Uploads are checked for blocked file types and common phishing and miner patterns, and rejected content is remembered by hash
 - **Auto-expiry.** Sites are removed after 30 days by default (configurable)
 - **Own origin for uploaded sites.** With `SITES_HOST`, hosted sites run on a separate domain, away from the credit codes and the API
-- **Multilingual landing page.** English, German, Spanish, French, Russian and Chinese, with language subdomains, `hreflang` tags and a sitemap
+- **Multilingual landing page.** English, German, Spanish, French, Russian and Chinese, translated on the server for search engines, with language subdomains, `hreflang` tags and a sitemap
 - **Privacy-friendly analytics.** Daily event logs without cookies, with IP addresses stored only as salted hashes
 - **Admin panel.** Overview and deletion of all hosted sites, plus aggregated analytics. Protected by a token
 - **Reverse-proxy ready.** `BASE_PATH` serves the app under a sub-path, and `X-Forwarded-*` headers produce correct public URLs
@@ -30,6 +31,7 @@ HostMyPage is a small, self-hostable service for static websites. Drag an HTML f
 | ZIP extraction | adm-zip |
 | Rate limiting | express-rate-limit |
 | Payments | Stripe (Checkout + signed webhooks) |
+| MCP server | `@modelcontextprotocol/server` (Streamable HTTP) |
 | OG image generation | sharp (build time only) |
 | Frontend | Plain HTML, CSS and JavaScript, no build step. Chart.js on the admin page |
 | CI/CD | GitHub Actions, multi-arch image pushed to GHCR |
@@ -39,6 +41,8 @@ HostMyPage is a small, self-hostable service for static websites. Drag an HTML f
 ```
 .
 ├── server.js                 # Express app: routes, uploads, payments, scanning, analytics, admin API
+├── mcp.js                    # MCP server: tools for publishing and deleting sites
+├── test/mcp.test.js          # End-to-end test of publishing and deleting
 ├── public/
 │   ├── index.html            # Landing page with the drag-and-drop UI (served with per-language SEO tags)
 │   ├── admin.html            # Admin panel (served only through the token-protected route)
@@ -64,7 +68,7 @@ Runtime data lives outside the source tree and is ignored by Git:
 |------|---------|
 | `uploads/` | Hosted sites, one directory per slug |
 | `data/payments.json` | Orders and credit codes (the most important file to back up) |
-| `data/sites-meta/` | Delete tokens per site, never served publicly |
+| `data/sites-meta/` | Delete token per site, plus a hash of the credit code for sites published through MCP. Never served publicly |
 | `data/analytics/` | Daily analytics events (`YYYY-MM-DD.json`) |
 | `data/reports/` | Abuse reports (`YYYY-MM-DD.json`) |
 | `data/flagged-hashes.json` | Content hashes of rejected uploads |
@@ -216,6 +220,45 @@ Anyone who has this code can upload for free, so keep it out of the repository a
 5. ZIP files are validated (magic bytes, path traversal, symlinks, file count and extracted size), extracted, and flattened if they have a single root folder. They must contain `index.html` at the top level
 6. The content scan runs. Only when it passes is one credit used and the site published at `https://{SITES_HOST}/{slug}/` (or `{host}/sites/{slug}/` without `SITES_HOST`)
 
+## MCP server
+
+AI assistants can publish and delete sites over the [Model Context Protocol](https://modelcontextprotocol.io). The endpoint is `{BASE_PATH}/mcp` (Streamable HTTP, stateless). It needs a credit code, either bought or the owner key, as `Authorization: Bearer <code>` or `X-Credit-Code: <code>`.
+
+Claude Code:
+
+```bash
+claude mcp add --transport http --scope user hostmypage https://host-my-page.com/mcp \
+  --header "Authorization: Bearer ABCD-EFGH-JKLM-NPQR"
+```
+
+Any other client that supports remote servers with custom headers:
+
+```json
+{
+  "mcpServers": {
+    "hostmypage": {
+      "type": "http",
+      "url": "https://host-my-page.com/mcp",
+      "headers": { "Authorization": "Bearer ABCD-EFGH-JKLM-NPQR" }
+    }
+  }
+}
+```
+
+| Tool | Purpose |
+|------|---------|
+| `publish_website` | Publish a site from `html` or a list of `files` (text or base64, up to 10 MB per request) |
+| `create_upload_link` | One-time link, valid for 15 minutes, to upload an existing `.html` or `.zip` file (up to 50 MB) with `curl`. The file does not pass through the conversation |
+| `list_websites` | Sites published through MCP with this code, with expiry date and delete link |
+| `delete_website` | Delete a site by URL or ID, or any site by its private delete link |
+| `get_credits` | Remaining uploads |
+
+- Publishing uses one credit and runs through the same checks as a web upload. Deleting is free and does not refund the credit.
+- **Anyone with the credit code can list and delete the sites published through MCP with it.** Sites uploaded on the web page are not affected; they can only be deleted with their delete link.
+- CSRF token and reCAPTCHA don't apply here. The credit code in a header takes their place.
+- Clients that only support OAuth for remote servers can't connect.
+- Upload links are kept in memory, so a restart invalidates them.
+
 ## Payments (Stripe)
 
 An upload costs 5.9 ct, sold as a pack of **10 uploads for €0.59**. The price is defined only on the server (`CREDIT_PACK` in `server.js`). The client never sends an amount. The €0.59 price also keeps the pack above Stripe's minimum charge in the account's settlement currency (CHF 0.50), with room for exchange-rate changes.
@@ -265,6 +308,8 @@ All routes are prefixed with `BASE_PATH` if configured.
 | `GET` | `/api/credits` | Remaining uploads for a code | `X-Credit-Code` header |
 | `POST` | `/api/stripe/webhook` | Stripe webhook, verified by signature | `Stripe-Signature` |
 | `GET` / `POST` | `/delete/:slug/:token` | Delete a site with its private link. `GET` only shows a confirmation page | the token from the upload |
+| `POST` | `/mcp` | MCP server | credit code as Bearer token or in `X-Credit-Code` |
+| `POST` | `/mcp/upload/:ticket` | Upload a file through a link from `create_upload_link` (multipart field `site`) | the one-time link |
 | `POST` | `/api/report` | Report a hosted site (`{ "slug", "reason" }`) | none (rate limited) |
 | `GET` | `/api/health` | Health check | none |
 | `GET` | `/api/sites` | List all hosted sites | admin |
@@ -325,6 +370,8 @@ Error:
 | `POST /api/checkout` | 10 requests per IP per 15 minutes |
 | `GET /api/checkout/status/…`, `GET /api/credits`, `POST /upload` (flood guard) | 100 requests per IP per 15 minutes |
 | `POST /upload` with a valid credit | 20 **failed** uploads per IP per 15 minutes (successful uploads don't count) |
+| `/mcp` | 300 requests per IP per 15 minutes |
+| `POST /mcp/upload/…` | Shares the limit of 20 failed uploads |
 | `POST /api/report` | 5 requests per IP per 15 minutes |
 
 The owner key bypasses the upload and credit lookup limits.
@@ -350,9 +397,10 @@ The owner key bypasses the upload and credit lookup limits.
 
 ## Development
 
-There is no test suite and no build step beyond the Docker build. Useful checks:
+There is no build step beyond the Docker build. The tests cover publishing and deleting, through MCP and the web upload. They run in a temporary directory and need the `zip` command. Useful checks:
 
 ```bash
+npm test                        # end-to-end tests
 node --check server.js          # syntax check
 npm start                       # run locally on PORT (default 3000)
 curl http://localhost:3000/api/health
