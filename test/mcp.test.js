@@ -18,7 +18,7 @@ let dir, child;
 
 before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hostmypage-test-'));
-  for (const f of ['server.js', 'mcp.js', 'package.json', 'public']) fs.cpSync(path.join(ROOT, f), path.join(dir, f), { recursive: true });
+  for (const f of ['server.js', 'mcp.js', 'manage-texts.js', 'package.json', 'public']) fs.cpSync(path.join(ROOT, f), path.join(dir, f), { recursive: true });
   fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(dir, 'node_modules'));
   fs.mkdirSync(path.join(dir, 'data'));
   const order = (code, remaining) => ({ paymentStatus: 'completed', code, remaining, updatedAt: new Date().toISOString() });
@@ -65,14 +65,14 @@ test('serves the landing page fully translated, with MCP in title, text and FAQ 
     for (const name of ['description', 'keywords', 'twitter:title', 'twitter:description']) {
       assert.match(page, new RegExp('<meta name="' + name + '" content="[^"]*MCP'), lang + ' ' + name);
     }
-    for (const key of ['title', 'howItWorks', 'feat1Desc', 'uc1Desc', 'mcpHint', 'mcpTitle', 'mcpDesc', 'mcpStep3Desc', 'mcpNote', 'faq7Q', 'faq8A']) {
+    for (const key of ['title', 'howItWorks', 'feat1Desc', 'uc1Desc', 'mcpHint', 'mcpTitle', 'mcpDesc', 'mcpStep3Desc', 'mcpNote', 'faq7Q', 'faq8A', 'faq9Q', 'faq9A']) {
       assert.ok(markup.includes('>' + (lang === 'en' ? t[key] : escape(t[key])) + '<'), lang + ' ' + key);
     }
     if (lang !== 'en') assert.ok(!markup.includes(i18n.en.mcpDesc) && !markup.includes(i18n.en.faq1A) && !markup.includes('We use cookies'));
     const data = [...page.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(m => JSON.parse(m[1]));
     const faq = data.filter(d => d['@type'] === 'FAQPage');
     assert.equal(faq.length, 1);
-    assert.equal(faq[0].mainEntity.length, 8);
+    assert.equal(faq[0].mainEntity.length, 9);
     assert.equal(faq[0].mainEntity[6].name, t.faq7Q);
   }
 });
@@ -162,7 +162,80 @@ test('web uploads still work and stay out of the MCP list', async () => {
   assert.equal(site.success, true, site.error);
   const call = await connect(OWNER);
   assert.deepEqual((await call('list_websites')).websites, []);
-  assert.match((await call('delete_website', { site: site.slug })).error, /delete link/);
+  assert.match((await call('delete_website', { site: site.slug })).error, /private link/);
   assert.equal((await fetch(site.deleteUrl, { method: 'POST' })).status, 200);
   assert.equal((await fetch(site.url)).status, 404);
+});
+
+test('changes a site under the same URL, free of charge and without touching the expiry date', async () => {
+  const call = await connect(OTHER);
+  const stranger = await connect(BUYER);
+  const text = async (url) => (await fetch(url)).text();
+  const site = await call('publish_website', { files: [
+    { path: 'index.html', content: 'v1' }, { path: 'a.css', content: 'a' }, { path: 'img/b.txt', content: 'b' },
+  ] });
+  const { remaining } = await call('get_credits');
+
+  const changed = await call('update_website', { site: site.url, files: [{ path: 'index.html', content: 'v2' }], delete_paths: ['img'] });
+  assert.equal(changed.url, site.url, changed.error);
+  assert.equal(changed.expiresAt, site.expiresAt);
+  assert.equal(await text(site.url), 'v2');
+  assert.equal(await text(site.url + 'a.css'), 'a');
+  assert.equal((await fetch(site.url + 'img/b.txt')).status, 404);
+
+  // Rejected changes leave the live version alone
+  for (const args of [
+    { files: [{ path: 'index.html', content: '<script>eval(atob("x"))</script>' }] },
+    { files: [{ path: '../x.html', content: 'x' }] },
+    { files: [{ path: 'a.css/x', content: 'x' }] },
+    { files: [{ path: 'b.html', content: 'x' }], replace_all: true },
+    { delete_paths: ['index.html'] },
+    { delete_paths: ['../' + site.slug] },
+    { delete_paths: ['missing.html'] },
+    {},
+  ]) assert.ok((await call('update_website', { site: site.url, ...args })).error, JSON.stringify(args));
+  assert.match((await stranger('update_website', { site: site.url, files: [{ path: 'index.html', content: 'x' }] })).error, /No such site/);
+  assert.match((await stranger('create_upload_link', { site: site.url })).error, /No such site/);
+  assert.equal(await text(site.url), 'v2');
+
+  await call('update_website', { site: site.slug, files: [{ path: 'index.html', content: 'v3' }], replace_all: true });
+  assert.equal((await fetch(site.url + 'a.css')).status, 404);
+
+  const { uploadUrl } = await call('create_upload_link', { site: site.url });
+  const form = new FormData();
+  form.append('site', new Blob(['v4']), 'new.html');
+  const uploaded = await (await fetch(uploadUrl, { method: 'POST', body: form })).json();
+  assert.equal(uploaded.url, site.url, uploaded.error);
+  assert.equal(await text(site.url), 'v4');
+
+  assert.equal((await call('get_credits')).remaining, remaining);
+  const [listed] = (await call('list_websites')).websites;
+  assert.equal(listed.expiresAt, site.expiresAt);
+  assert.ok(listed.updatedAt);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'uploads')).filter(n => n.startsWith('.')), []);
+  assert.equal((await call('delete_website', { site: site.url })).deleted, true);
+  assert.ok((await call('update_website', { site: site.url, files: [{ path: 'index.html', content: 'x' }] })).error);
+});
+
+test('changes a web upload on its private page', async () => {
+  const { token } = await (await fetch(BASE + '/api/csrf-token')).json();
+  const form = (content, name) => {
+    const f = new FormData();
+    f.append('csrf_token', token);
+    f.append('site', new Blob([content]), name);
+    return f;
+  };
+  const site = await (await fetch(BASE + '/upload', { method: 'POST', headers: { 'X-Credit-Code': OWNER }, body: form('old', 'a.html') })).json();
+  const page = await (await fetch(site.manageUrl, { headers: { 'accept-language': 'de' } })).text();
+  assert.match(page, /Inhalt ersetzen/);
+  assert.ok(page.includes(site.url));
+  const replace = (url, content, name) => fetch(url, { method: 'POST', body: form(content, name) });
+  assert.equal((await replace(site.manageUrl.replace(/.$/, c => (c === '0' ? '1' : '0')), 'x', 'a.html')).status, 404);
+  assert.equal((await replace(site.manageUrl, 'no zip', 'a.zip')).status, 400);
+  assert.equal((await replace(site.manageUrl, 'x', 'a.exe')).status, 400);
+  assert.equal(await (await fetch(site.url)).text(), 'old');
+  assert.equal((await replace(site.manageUrl, 'new', 'a.html')).status, 200);
+  assert.equal(await (await fetch(site.url)).text(), 'new');
+  assert.equal((await fetch(site.deleteUrl, { method: 'POST' })).status, 200);
+  assert.equal((await fetch(site.manageUrl)).status, 404);
 });

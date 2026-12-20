@@ -8,6 +8,7 @@ const vm = require('vm');
 const rateLimit = require('express-rate-limit');
 const Stripe = require('stripe');
 const { mountMcp } = require('./mcp');
+const MANAGE_TEXTS = require('./manage-texts');
 
 const app = express();
 app.enable('strict routing');
@@ -977,6 +978,24 @@ function safeExtractZip(zipPath, destDir) {
   return { error: null };
 }
 
+// An update replaces the site's directory, so the directory's own date would restart the clock
+function siteCreatedAt(slug) {
+  const created = new Date(loadSiteMeta(slug)?.createdAt);
+  return isNaN(created) ? fs.statSync(path.join(UPLOADS_DIR, slug)).birthtime : created;
+}
+
+// Updates run synchronously, so a dot directory seen here was left behind by a crash.
+// If the old version had already been moved away but the new one wasn't in place yet, bring it back.
+function recoverInterruptedUpdate(name) {
+  const dirPath = path.join(UPLOADS_DIR, name);
+  const slug = /^\.old-([0-9a-f]{8})$/.exec(name)?.[1];
+  if (slug && loadSiteMeta(slug) && !fs.existsSync(path.join(UPLOADS_DIR, slug))) {
+    fs.renameSync(dirPath, path.join(UPLOADS_DIR, slug));
+  } else {
+    fs.rmSync(dirPath, { recursive: true, force: true });
+  }
+}
+
 // --- Auto-expiry: clean up sites older than SITE_MAX_AGE_DAYS ---
 function cleanExpiredSites() {
   if (!fs.existsSync(UPLOADS_DIR)) return;
@@ -988,8 +1007,11 @@ function cleanExpiredSites() {
       if (!entry.isDirectory()) continue;
       const dirPath = path.join(UPLOADS_DIR, entry.name);
       try {
-        const stats = fs.statSync(dirPath);
-        if (now - stats.birthtimeMs > maxAge) {
+        if (entry.name.startsWith('.')) {
+          recoverInterruptedUpdate(entry.name);
+          continue;
+        }
+        if (now - siteCreatedAt(entry.name).getTime() > maxAge) {
           fs.rmSync(dirPath, { recursive: true, force: true });
           deleteSiteMeta(entry.name);
           console.log(`Auto-expired site: ${entry.name}`);
@@ -1190,15 +1212,14 @@ app.get(`${BASE_PATH}/api/sites`, requireAdmin, (req, res) => {
 
     const entries = fs.readdirSync(UPLOADS_DIR, { withFileTypes: true });
     const sites = entries
-      .filter(entry => entry.isDirectory())
+      .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
       .map(entry => {
         const dirPath = path.join(UPLOADS_DIR, entry.name);
-        const stats = fs.statSync(dirPath);
         const size = getDirectorySize(dirPath);
         return {
           slug: entry.name,
           url: siteUrl(req, entry.name),
-          createdAt: stats.birthtime.toISOString(),
+          createdAt: siteCreatedAt(entry.name).toISOString(),
           size
         };
       })
@@ -1263,42 +1284,82 @@ function siteDeleteUrl(req, slug, token) {
   return `${protocol}://${getMainDomainHost(req)}${BASE_PATH}/delete/${slug}/${token}`;
 }
 
-// --- User-facing delete flow (token-based, no admin auth required) ---
-// GET shows a confirmation page. POST actually deletes. Two-step so that link-preview bots
+// Private page of the uploader to replace the files or delete the site. Same token as the delete link.
+function siteManageUrl(req, slug, token) {
+  return siteDeleteUrl(req, slug, token).replace('/delete/', '/manage/');
+}
+
+// --- User-facing manage and delete flow (token-based, no admin auth required) ---
+// GET on the delete link shows a confirmation page. POST actually deletes. Two-step so that link-preview bots
 // (messengers, email clients) cannot accidentally delete sites by prefetching the URL.
 function timingSafeEq(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
   return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 }
 
-function deletePageHtml({ slug, token, mode, message }) {
-  // mode: 'confirm' | 'deleted' | 'error'
-  const body =
-    mode === 'deleted'
-      ? `<h1>Site deleted</h1><p>The site <code>${escapeHtml(slug)}</code> has been permanently removed.</p>`
-      : mode === 'error'
-      ? `<h1>Link no longer valid</h1><p>${escapeHtml(message || 'This delete link is invalid or the site has already been removed.')}</p>`
-      : `<h1>Delete this site?</h1>
-         <p>You're about to permanently delete <code>${escapeHtml(slug)}</code>. This cannot be undone.</p>
-         <form method="POST" action="${BASE_PATH}/delete/${escapeHtml(slug)}/${escapeHtml(token)}">
-           <button type="submit" class="danger">Yes, delete it</button>
-           <a class="cancel" href="${BASE_PATH}/">Cancel</a>
-         </form>`;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+// mode: 'manage' | 'updated' | 'confirm' | 'deleted' | 'error'. error: message shown above the upload form
+function managePage(req, res, { mode, slug = '', token = '', error = '', status = 200 }) {
+  const lang = req.acceptsLanguages(SUPPORTED_LANGS) || DEFAULT_LANG;
+  const t = MANAGE_TEXTS[lang];
+  const manage = `${BASE_PATH}/manage/${slug}/${token}`;
+  const remove = `${BASE_PATH}/delete/${slug}/${token}`;
+  const link = slug && siteUrl(req, slug);
+  const siteLink = `<p><a class="site" href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(link)}</a></p>`;
+  let title = t.manageTitle;
+  let body;
+  if (mode === 'manage') {
+    const date = new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(siteExpiry(siteCreatedAt(slug))));
+    body = `${siteLink}
+      ${error ? `<p class="failed">${t.failed}: ${escapeHtml(error)}</p>` : ''}
+      <p>${t.manageIntro}</p>
+      <form method="POST" action="${manage}" enctype="multipart/form-data">
+        <input type="file" name="site" accept=".html,.htm,.zip" required aria-label="HTML / ZIP">
+        <button type="submit">${t.replace}</button>
+      </form>
+      <p class="small">${t.expires.replace('{date}', date)}</p>
+      <p><a class="cancel" href="${remove}">${t.deleteLink}</a></p>`;
+  } else if (mode === 'updated') {
+    title = t.updatedTitle;
+    body = `<p>${t.updatedText}</p>${siteLink}
+      <p><a class="button" href="${escapeHtml(link)}" target="_blank" rel="noopener">${t.open}</a> <a class="cancel" href="${manage}">${t.again}</a></p>`;
+  } else if (mode === 'confirm') {
+    title = t.deleteTitle;
+    body = `${siteLink}<p>${t.deleteText}</p>
+      <form method="POST" action="${remove}">
+        <button type="submit" class="danger">${t.deleteYes}</button>
+        <a class="cancel" href="${BASE_PATH}/">${t.cancel}</a>
+      </form>
+      <p><a class="cancel" href="${manage}">${t.manageLink}</a></p>`;
+  } else if (mode === 'deleted') {
+    title = t.deletedTitle;
+    body = `<p>${t.deletedText}</p>`;
+  } else {
+    title = t.invalidTitle;
+    body = `<p>${t.invalidText}</p>`;
+  }
+  res.setHeader('Vary', 'Accept-Language');
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(status).type('html').send(`<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Delete site — HostMyPage</title>
+<title>${title} — HostMyPage</title>
 <style>
+  *{box-sizing:border-box}
   body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#0e0e11;color:#eaeaea;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
-  .card{background:#16161a;border:1px solid #2a2a30;border-radius:16px;padding:36px;max-width:480px;text-align:center}
+  .card{background:#16161a;border:1px solid #2a2a30;border-radius:16px;padding:36px;width:100%;max-width:480px;text-align:center}
   h1{font-size:22px;margin:0 0 14px}
   p{color:#bbb;line-height:1.6}
-  code{background:#0a0a0c;padding:2px 8px;border-radius:6px;color:#e8793a}
-  button.danger{background:#c33;color:#fff;border:0;padding:12px 24px;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;margin-right:12px}
+  .small{font-size:13px;color:#888}
+  .failed{color:#ff8a80}
+  .site{color:#e8793a;word-break:break-all}
+  input[type=file]{display:block;width:100%;margin:20px 0;padding:14px;border:1px dashed #3a3a42;border-radius:10px;color:#bbb;font:inherit;font-size:14px}
+  button,a.button{display:inline-block;background:#e8793a;color:#fff;border:0;padding:12px 24px;border-radius:8px;font:inherit;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none}
+  button:hover,a.button:hover{background:#d06c32}
+  button.danger{background:#c33}
   button.danger:hover{background:#a22}
-  a.cancel{color:#888;text-decoration:none;padding:12px 16px}
+  a.cancel{display:inline-block;color:#999;text-decoration:none;padding:12px 16px}
   a.cancel:hover{color:#fff}
-</style></head><body><div class="card">${body}</div></body></html>`;
+</style></head><body><div class="card"><h1>${title}</h1>${body}</div></body></html>`);
 }
 
 function validDeleteRequest(slug, token) {
@@ -1307,29 +1368,53 @@ function validDeleteRequest(slug, token) {
   return Boolean(meta) && timingSafeEq(meta.deleteToken, token);
 }
 
-app.get(`${BASE_PATH}/delete/:slug/:token`, (req, res) => {
+// Only lets requests with a valid private link through
+function requireSiteToken(req, res, next) {
   const { slug, token } = req.params;
-  if (!validDeleteRequest(slug, token)) {
-    return res.status(404).type('html').send(deletePageHtml({ slug: '', token: '', mode: 'error' }));
+  if (!validDeleteRequest(slug, token) || !fs.existsSync(path.join(UPLOADS_DIR, slug))) {
+    return managePage(req, res, { mode: 'error', status: 404 });
   }
-  res.type('html').send(deletePageHtml({ slug, token, mode: 'confirm' }));
+  next();
+}
+
+app.get(`${BASE_PATH}/delete/:slug/:token`, requireSiteToken, (req, res) => {
+  managePage(req, res, { mode: 'confirm', ...req.params });
 });
 
-app.post(`${BASE_PATH}/delete/:slug/:token`, (req, res) => {
-  const { slug, token } = req.params;
-  if (!validDeleteRequest(slug, token)) {
-    return res.status(404).type('html').send(deletePageHtml({ slug: '', token: '', mode: 'error' }));
-  }
-  const siteDir = path.join(UPLOADS_DIR, slug);
-  try {
-    if (fs.existsSync(siteDir)) fs.rmSync(siteDir, { recursive: true, force: true });
-    deleteSiteMeta(slug);
-    console.log(`User-initiated delete: slug ${slug}`);
-    res.type('html').send(deletePageHtml({ slug, token: '', mode: 'deleted' }));
-  } catch (err) {
-    console.error('User delete error:', err.message);
-    res.status(500).type('html').send(deletePageHtml({ slug, token: '', mode: 'error', message: 'Could not delete the site. Please try again.' }));
-  }
+app.post(`${BASE_PATH}/delete/:slug/:token`, requireSiteToken, (req, res) => {
+  removeSite(req.params.slug);
+  console.log(`User-initiated delete: slug ${req.params.slug}`);
+  managePage(req, res, { mode: 'deleted' });
+});
+
+// Updates are free, so unlike paid uploads the successful ones count as well
+const updateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: { xForwardedForHeader: false, keyGeneratorIpFallback: false },
+  keyGenerator: (req) => req.headers['x-forwarded-for']?.split(',')[0].trim() || req.ip,
+  handler: (req, res) => managePage(req, res, { mode: 'manage', ...req.params, error: 'Too many changes. Please try again later.', status: 429 })
+});
+
+app.get(`${BASE_PATH}/manage/:slug/:token`, requireSiteToken, (req, res) => {
+  managePage(req, res, { mode: 'manage', ...req.params });
+});
+
+app.post(`${BASE_PATH}/manage/:slug/:token`, requireSiteToken, updateLimiter, (req, res) => {
+  upload.single('site')(req, res, (uploadError) => {
+    try {
+      if (uploadError) {
+        throw publishError(400, uploadError.code === 'LIMIT_FILE_SIZE' ? 'File too large. Maximum size is 50 MB.' : uploadError.message);
+      }
+      updateUpload(req, req.params.slug);
+      managePage(req, res, { mode: 'updated', ...req.params });
+    } catch (err) {
+      if (!err.status) console.error('Update error:', err);
+      managePage(req, res, { mode: 'manage', ...req.params, error: err.status ? err.message : 'Failed to process uploaded file.', status: err.status || 500 });
+    }
+  });
 });
 
 // Rate limiting for uploads: 20 failed attempts per 15 minutes per IP. Successful uploads are paid for,
@@ -1375,6 +1460,14 @@ function publishError(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
+// Scans the files for blocked types and suspicious patterns
+function rejectSuspiciousContent(slug, dir) {
+  const scanResult = scanDirectory(dir);
+  if (!scanResult) return;
+  console.warn(`Upload rejected (slug ${slug}): ${scanResult}`);
+  throw publishError(400, 'Upload rejected: suspicious content detected. If you believe this is a mistake, please contact support.');
+}
+
 // Creates a site: writeFiles fills the directory, then the scan runs and one credit is used.
 // Throws and leaves nothing behind if any step fails. mcp: the site can be listed and deleted with the credit code.
 function publishSite(req, code, { writeFiles, fileSize, fileType, mcp = false }) {
@@ -1384,12 +1477,7 @@ function publishSite(req, code, { writeFiles, fileSize, fileType, mcp = false })
     fs.mkdirSync(siteDir, { recursive: true });
     writeFiles(siteDir);
 
-    // Scan uploaded content for suspicious patterns
-    const scanResult = scanDirectory(siteDir);
-    if (scanResult) {
-      console.warn(`Upload rejected (slug ${slug}): ${scanResult}`);
-      throw publishError(400, 'Upload rejected: suspicious content detected. If you believe this is a mistake, please contact support.');
-    }
+    rejectSuspiciousContent(slug, siteDir);
 
     // Private delete link for the uploader. The token lives in data/, outside the web-served uploads.
     const deleteToken = crypto.randomBytes(32).toString('hex');
@@ -1413,6 +1501,7 @@ function publishSite(req, code, { writeFiles, fileSize, fileType, mcp = false })
 
     return {
       url: siteUrl(req, slug),
+      manageUrl: siteManageUrl(req, slug, deleteToken),
       deleteUrl: siteDeleteUrl(req, slug, deleteToken),
       slug,
       expiresAt: siteExpiry(createdAt),
@@ -1426,17 +1515,72 @@ function publishSite(req, code, { writeFiles, fileSize, fileType, mcp = false })
   }
 }
 
+// Changes a site under the same URL. Free, and the expiry date stays. The new version is prepared and scanned
+// next to the live one and then swapped in, so visitors never see a half-written or rejected version.
+// keepExisting: start from the current files instead of an empty directory.
+function updateSite(req, slug, { writeFiles, fileSize, fileType, keepExisting = false, mcp = false }) {
+  const siteDir = path.join(UPLOADS_DIR, slug);
+  const meta = loadSiteMeta(slug);
+  if (!meta || !fs.existsSync(siteDir)) throw publishError(404, 'This site does not exist anymore.');
+
+  // Dot directories are never served and never listed. Same volume as the site, so renaming is atomic.
+  const stagingDir = path.join(UPLOADS_DIR, `.new-${slug}`);
+  const oldDir = path.join(UPLOADS_DIR, `.old-${slug}`);
+  try {
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    if (keepExisting) fs.cpSync(siteDir, stagingDir, { recursive: true });
+    else fs.mkdirSync(stagingDir);
+    writeFiles(stagingDir);
+
+    if (!fs.existsSync(path.join(stagingDir, 'index.html'))) {
+      throw publishError(400, 'The site must contain an index.html at the root level.');
+    }
+    if (countFiles(stagingDir) > MAX_ZIP_FILES || getDirectorySize(stagingDir) > MAX_EXTRACTED_SIZE) {
+      throw publishError(400, `The site may have at most ${MAX_ZIP_FILES} files and ${MAX_EXTRACTED_SIZE / 1024 / 1024} MB.`);
+    }
+    rejectSuspiciousContent(slug, stagingDir);
+
+    fs.rmSync(oldDir, { recursive: true, force: true });
+    fs.renameSync(siteDir, oldDir);
+    try {
+      fs.renameSync(stagingDir, siteDir);
+    } catch (err) {
+      fs.renameSync(oldDir, siteDir);
+      throw err;
+    }
+  } finally {
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+  }
+  fs.rmSync(oldDir, { recursive: true, force: true });
+
+  const updatedAt = new Date().toISOString();
+  saveSiteMeta(slug, { ...meta, updatedAt });
+  logAnalyticsEvent('update', { ipHash: hashIP(getClientIP(req)), fileSize, fileType, slug, ...(mcp && { via: 'mcp' }) });
+  return {
+    url: siteUrl(req, slug),
+    manageUrl: siteManageUrl(req, slug, meta.deleteToken),
+    slug,
+    updatedAt,
+    expiresAt: siteExpiry(siteCreatedAt(slug))
+  };
+}
+
+function countFiles(dirPath) {
+  return fs.readdirSync(dirPath, { withFileTypes: true, recursive: true }).filter(entry => !entry.isDirectory()).length;
+}
+
 function siteExpiry(createdAt) {
   return new Date(new Date(createdAt).getTime() + SITE_MAX_AGE_DAYS * 24 * 60 * 60 * 1000).toISOString();
 }
 
-// Publishes the HTML or ZIP file that multer stored, and always removes the temp file
-function publishUpload(req, code) {
+// Turns the HTML or ZIP file that multer stored into a site, and always removes the temp file.
+// save gets the options for publishSite or updateSite.
+function withUploadedFile(req, save) {
   if (!req.file) throw publishError(400, 'No file uploaded.');
   const { path: tmpPath, originalname, mimetype, size } = req.file;
   const isHtml = originalname.endsWith('.html') || originalname.endsWith('.htm') || mimetype === 'text/html';
   try {
-    return publishSite(req, code, {
+    return save({
       fileSize: size,
       fileType: isHtml ? 'html' : 'zip',
       mcp: req.path.startsWith(`${BASE_PATH}/mcp/`),
@@ -1448,6 +1592,14 @@ function publishUpload(req, code) {
   } finally {
     fs.rmSync(tmpPath, { force: true });
   }
+}
+
+function publishUpload(req, code) {
+  return withUploadedFile(req, options => publishSite(req, code, options));
+}
+
+function updateUpload(req, slug) {
+  return withUploadedFile(req, options => updateSite(req, slug, options));
 }
 
 function extractSiteZip(zipPath, siteDir) {
@@ -1475,38 +1627,66 @@ function extractSiteZip(zipPath, siteDir) {
   }
 }
 
-// Publishes file contents sent by an MCP client: [{ path, data: Buffer }]
-function publishFiles(req, code, files) {
+function assertValidPath(filePath) {
+  const valid = !/[\\\0]/.test(filePath) && filePath.split('/').every(part => part && part !== '.' && part !== '..');
+  if (!valid) throw publishError(400, `Invalid file path: ${filePath}`);
+}
+
+function writeSiteFiles(siteDir, files) {
+  for (const f of files) {
+    const target = path.join(siteDir, f.path);
+    try {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, f.data);
+    } catch (err) {
+      if (['EEXIST', 'ENOTDIR', 'EISDIR'].includes(err.code)) throw publishError(400, `${f.path} conflicts with a file or folder of the same name.`);
+      throw err;
+    }
+  }
+}
+
+// File contents sent by an MCP client: [{ path, data: Buffer }]
+function assertValidFiles(files) {
   const seen = new Set();
   for (const { path: filePath } of files) {
-    const valid = !/[\\\0]/.test(filePath) && filePath.split('/').every(part => part && part !== '.' && part !== '..');
-    if (!valid) throw publishError(400, `Invalid file path: ${filePath}`);
+    assertValidPath(filePath);
     if (seen.has(filePath)) throw publishError(400, `Duplicate file path: ${filePath}`);
     seen.add(filePath);
   }
-  if (!seen.has('index.html')) throw publishError(400, 'The site must contain an index.html at the root level.');
-  for (const filePath of seen) {
-    const parts = filePath.split('/');
-    while (parts.pop() && parts.length) {
-      if (seen.has(parts.join('/'))) throw publishError(400, `${parts.join('/')} is both a file and a folder.`);
-    }
-  }
+}
 
+function publishFiles(req, code, files) {
+  assertValidFiles(files);
+  if (!files.some(f => f.path === 'index.html')) throw publishError(400, 'The site must contain an index.html at the root level.');
   return publishSite(req, code, {
     fileSize: files.reduce((sum, f) => sum + f.data.length, 0),
     fileType: files.length === 1 ? 'html' : 'files',
     mcp: true,
+    writeFiles: (siteDir) => writeSiteFiles(siteDir, files)
+  });
+}
+
+// Adds or overwrites files and removes the given paths. replaceAll: drop everything that isn't sent.
+function updateFiles(req, slug, { files, deletePaths, replaceAll }) {
+  assertValidFiles(files);
+  deletePaths.forEach(assertValidPath);
+  return updateSite(req, slug, {
+    fileSize: files.reduce((sum, f) => sum + f.data.length, 0),
+    fileType: 'files',
+    mcp: true,
+    keepExisting: !replaceAll,
     writeFiles: (siteDir) => {
-      for (const f of files) {
-        const target = path.join(siteDir, f.path);
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        fs.writeFileSync(target, f.data);
+      for (const filePath of deletePaths) {
+        const target = path.join(siteDir, filePath);
+        if (!fs.existsSync(target)) throw publishError(400, `There is no ${filePath} on this site.`);
+        fs.rmSync(target, { recursive: true });
       }
+      writeSiteFiles(siteDir, files);
     }
   });
 }
 
-// Sites published through MCP remember a hash of the credit code, so the same code can list and delete them.
+// Sites published through MCP remember a hash of the credit code, so the same code can list, change and delete them.
 // The code has 80 bits of randomness, so a plain hash can't be reversed by guessing.
 function hashCreditCode(code) {
   return crypto.createHash('sha256').update(code).digest('hex');
@@ -1523,7 +1703,9 @@ function listSitesByCode(req, code) {
       slug,
       url: siteUrl(req, slug),
       createdAt: meta.createdAt,
+      ...(meta.updatedAt && { updatedAt: meta.updatedAt }),
       expiresAt: siteExpiry(meta.createdAt),
+      manageUrl: siteManageUrl(req, slug, meta.deleteToken),
       deleteUrl: siteDeleteUrl(req, slug, meta.deleteToken)
     }));
 }
@@ -1533,19 +1715,12 @@ function removeSite(slug) {
   deleteSiteMeta(slug);
 }
 
-function deleteSiteByCode(slug, code) {
+// Whether an MCP client may change or delete a site: with the private link's token, or with the code that published it
+function mayManageSite({ slug, token }, code) {
+  if (!fs.existsSync(path.join(UPLOADS_DIR, slug))) return false;
+  if (token) return validDeleteRequest(slug, token);
   const meta = loadSiteMeta(slug);
-  if (!meta?.codeHash || meta.codeHash !== hashCreditCode(code)) return false;
-  removeSite(slug);
-  console.log(`MCP delete: slug ${slug}`);
-  return true;
-}
-
-function deleteSiteByToken(slug, token) {
-  if (!validDeleteRequest(slug, token)) return false;
-  removeSite(slug);
-  console.log(`MCP delete: slug ${slug}`);
-  return true;
+  return Boolean(meta?.codeHash) && meta.codeHash === hashCreditCode(code);
 }
 
 // Upload endpoint
@@ -1589,11 +1764,11 @@ app.post(`${BASE_PATH}/upload`, creditLookupLimiter, requireUploadCredit, upload
   }
 });
 
-// MCP server for AI assistants: publish, list and delete sites with a credit code
+// MCP server for AI assistants: publish, change, list and delete sites with a credit code
 mountMcp(app, {
   basePath: BASE_PATH, upload, uploadLimiter, maxFiles: MAX_ZIP_FILES,
   normalizeCreditCode, isOwnerCode, getCredits,
-  publishFiles, publishUpload, listSitesByCode, deleteSiteByCode, deleteSiteByToken,
+  publishFiles, publishUpload, updateFiles, updateUpload, listSitesByCode, mayManageSite, removeSite,
   publicBaseUrl: (req) => `${requestProtocol(req)}://${getMainDomainHost(req)}${BASE_PATH}`,
 });
 

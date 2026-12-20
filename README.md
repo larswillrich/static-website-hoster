@@ -10,8 +10,8 @@ HostMyPage is a small, self-hostable service for static websites. Drag an HTML f
 - **Drag and drop.** Drop an `.html`, `.htm` or `.zip` file onto the landing page
 - **Multi-file sites.** ZIP archives are extracted; a ZIP with one wrapping folder is flattened automatically
 - **Pay per upload.** 10 uploads for €0.59 via Stripe Checkout. Buyers get a credit code and need no account
-- **Private delete link.** Every upload returns a delete link that only the uploader has. Deleting needs a confirmation click
-- **MCP server.** AI assistants such as Claude Code can publish, list and delete sites with a credit code (see [MCP server](#mcp-server))
+- **Change sites later.** Every upload returns a private manage link that only the uploader has. It replaces the content under the same URL, free of charge and without changing the expiry date, or deletes the site after a confirmation click
+- **MCP server.** AI assistants such as Claude Code can publish, change, list and delete sites with a credit code (see [MCP server](#mcp-server))
 - **Abuse reporting.** Visitors can report a hosted site; reports are stored for review
 - **Content scanning.** Uploads are checked for blocked file types and common phishing and miner patterns, and rejected content is remembered by hash
 - **Auto-expiry.** Sites are removed after 30 days by default (configurable)
@@ -68,7 +68,7 @@ Runtime data lives outside the source tree and is ignored by Git:
 |------|---------|
 | `uploads/` | Hosted sites, one directory per slug |
 | `data/payments.json` | Orders and credit codes (the most important file to back up) |
-| `data/sites-meta/` | Delete token per site, plus a hash of the credit code for sites published through MCP. Never served publicly |
+| `data/sites-meta/` | Creation date and private token (manage and delete link) per site, plus a hash of the credit code for sites published through MCP. Never served publicly |
 | `data/analytics/` | Daily analytics events (`YYYY-MM-DD.json`) |
 | `data/reports/` | Abuse reports (`YYYY-MM-DD.json`) |
 | `data/flagged-hashes.json` | Content hashes of rejected uploads |
@@ -222,7 +222,7 @@ Anyone who has this code can upload for free, so keep it out of the repository a
 
 ## MCP server
 
-AI assistants can publish and delete sites over the [Model Context Protocol](https://modelcontextprotocol.io). The endpoint is `{BASE_PATH}/mcp` (Streamable HTTP, stateless). It needs a credit code, either bought or the owner key, as `Authorization: Bearer <code>` or `X-Credit-Code: <code>`.
+AI assistants can publish, change and delete sites over the [Model Context Protocol](https://modelcontextprotocol.io). The endpoint is `{BASE_PATH}/mcp` (Streamable HTTP, stateless). It needs a credit code, either bought or the owner key, as `Authorization: Bearer <code>` or `X-Credit-Code: <code>`.
 
 Claude Code:
 
@@ -248,13 +248,14 @@ Cursor and other clients that use `mcpServers` (VS Code uses the key `servers` i
 | Tool | Purpose |
 |------|---------|
 | `publish_website` | Publish a site from `html` or a list of `files` (text or base64, up to 10 MB per request) |
-| `create_upload_link` | One-time link, valid for 15 minutes, to upload an existing `.html` or `.zip` file (up to 50 MB) with `curl`. The file does not pass through the conversation |
-| `list_websites` | Sites published through MCP with this code, with expiry date and delete link |
-| `delete_website` | Delete a site by URL or ID, or any site by its private delete link |
+| `update_website` | Change a site under the same URL: add or overwrite `files`, remove `delete_paths`, or start over with `replace_all` |
+| `create_upload_link` | One-time link, valid for 15 minutes, to publish (or, with `site`, replace a site with) an existing `.html` or `.zip` file (up to 50 MB) with `curl`. The file does not pass through the conversation |
+| `list_websites` | Sites published through MCP with this code, with expiry date, manage link and delete link |
+| `delete_website` | Delete a site by URL or ID, or any site by its private link |
 | `get_credits` | Remaining uploads |
 
-- Publishing uses one credit and runs through the same checks as a web upload. Deleting is free and does not refund the credit.
-- **Anyone with the credit code can list and delete the sites published through MCP with it.** Sites uploaded on the web page are not affected; they can only be deleted with their delete link.
+- Publishing uses one credit and runs through the same checks as a web upload. Changing and deleting are free; deleting does not refund the credit. A change is checked and prepared next to the live version, then swapped in.
+- **Anyone with the credit code can list, change and delete the sites published through MCP with it.** Sites uploaded on the web page are not affected; they can only be managed with their private link.
 - CSRF token and reCAPTCHA don't apply here. The credit code in a header takes their place.
 - Clients that only support OAuth for remote servers can't connect.
 - Upload links are kept in memory, so a restart invalidates them.
@@ -307,6 +308,7 @@ All routes are prefixed with `BASE_PATH` if configured.
 | `GET` | `/api/checkout/status/:sessionId` | Payment status and credit code after checkout | knowledge of the session ID |
 | `GET` | `/api/credits` | Remaining uploads for a code | `X-Credit-Code` header |
 | `POST` | `/api/stripe/webhook` | Stripe webhook, verified by signature | `Stripe-Signature` |
+| `GET` / `POST` | `/manage/:slug/:token` | Replace the content of a site with its private link (multipart field `site`), 60 changes per 15 minutes | the token from the upload |
 | `GET` / `POST` | `/delete/:slug/:token` | Delete a site with its private link. `GET` only shows a confirmation page | the token from the upload |
 | `POST` | `/mcp` | MCP server | credit code as Bearer token or in `X-Credit-Code` |
 | `POST` | `/mcp/upload/:ticket` | Upload a file through a link from `create_upload_link` (multipart field `site`) | the one-time link |
@@ -335,6 +337,7 @@ Success:
 {
   "success": true,
   "url": "https://sites.example.com/a3f1c8e2/",
+  "manageUrl": "https://example.com/manage/a3f1c8e2/<64-character token>",
   "deleteUrl": "https://example.com/delete/a3f1c8e2/<64-character token>",
   "slug": "a3f1c8e2",
   "remaining": 9,

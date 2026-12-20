@@ -1,4 +1,4 @@
-// MCP server: lets AI assistants (Claude Code, Cursor, ...) publish and delete sites.
+// MCP server: lets AI assistants (Claude Code, Cursor, ...) publish, change and delete sites.
 // Stateless Streamable HTTP at POST {BASE_PATH}/mcp, authenticated with a credit code.
 // Everything that touches sites or credits is passed in from server.js, so web uploads and MCP share the same rules.
 const crypto = require('crypto');
@@ -13,11 +13,11 @@ const MAX_INLINE_BODY_MB = 10; // JSON request with file contents; larger sites 
 const UPLOAD_LINK_TTL = 15 * 60 * 1000;
 
 const INSTRUCTIONS = [
-  'Publishes static websites on HostMyPage and deletes them again.',
-  'Published sites are public: anyone with the link can open them. Each publish uses one upload credit; deleting does not refund it.',
+  'Publishes static websites on HostMyPage, changes them and deletes them again.',
+  'Published sites are public: anyone with the link can open them. Each publish uses one upload credit; changing and deleting are free, deleting does not refund the credit.',
   'For files that already exist on disk, for images and for anything larger than a few small text files, use create_upload_link. Use publish_website for content you have just written.',
-  'A published site cannot be changed. To update one, publish the new version (new URL) and delete the old one.',
-  'Always give the user the site URL, the expiry date and the private delete link.',
+  'To change a published site, use update_website (or create_upload_link with site). The URL and the expiry date stay the same. Do not publish a new site for a change.',
+  'After publishing, always give the user the site URL, the expiry date and the private manage link (to replace or delete the site in the browser).',
 ].join('\n');
 
 function bearerOrHeaderCode(req) {
@@ -25,11 +25,11 @@ function bearerOrHeaderCode(req) {
   return req.headers['x-credit-code'] || (bearer ? bearer[1] : '');
 }
 
-// Accepts a slug, a site URL or a private delete link
+// Accepts a slug, a site URL or a private manage or delete link
 function parseSiteReference(value) {
   const text = value.trim();
-  const deleteLink = /\/delete\/([0-9a-f]{8})\/([0-9a-f]{64})\/?$/.exec(text);
-  if (deleteLink) return { slug: deleteLink[1], token: deleteLink[2] };
+  const privateLink = /\/(?:manage|delete)\/([0-9a-f]{8})\/([0-9a-f]{64})\/?$/.exec(text);
+  if (privateLink) return { slug: privateLink[1], token: privateLink[2] };
   const slug = /^(?:https?:\/\/[^/]+\/(?:.*\/)?)?([0-9a-f]{8})(?:\/(?:index\.html)?)?$/.exec(text);
   return slug ? { slug: slug[1] } : null;
 }
@@ -38,10 +38,10 @@ function mountMcp(app, deps) {
   const {
     basePath, upload, uploadLimiter, maxFiles,
     normalizeCreditCode, isOwnerCode, getCredits,
-    publishFiles, publishUpload, listSitesByCode, deleteSiteByCode, deleteSiteByToken, publicBaseUrl,
+    publishFiles, publishUpload, updateFiles, updateUpload, listSitesByCode, mayManageSite, removeSite, publicBaseUrl,
   } = deps;
 
-  // One-time upload links (in memory, they only live for minutes): ticket -> { code, expiresAt }
+  // One-time upload links (in memory, they only live for minutes): ticket -> { code, expiresAt, slug? } (slug: replaces that site)
   const uploadLinks = new Map();
   setInterval(() => {
     const now = Date.now();
@@ -65,6 +65,24 @@ function mountMcp(app, deps) {
   };
   const userError = (message) => Object.assign(new Error(message), { status: 400 });
 
+  const filesSchema = z.array(z.object({
+    path: z.string().min(1).max(255).describe('Relative path with forward slashes, e.g. "index.html" or "css/style.css"'),
+    content: z.string().describe('File content, as text or base64'),
+    encoding: z.enum(['utf8', 'base64']).default('utf8').describe('Use base64 for binary files such as images'),
+  })).min(1).max(maxFiles);
+  const toBuffers = (files) => files.map(f => ({ path: f.path, data: Buffer.from(f.content, f.encoding) }));
+  const siteSchema = z.string().min(1).max(500).describe('Site URL, 8-character site ID, or private manage or delete link');
+
+  // Returns the slug of a site that this client may change or delete
+  function ownSite(site, code) {
+    const ref = parseSiteReference(site);
+    if (!ref) throw userError('That is neither a site URL, nor a site ID, nor a private link.');
+    if (!mayManageSite(ref, code)) {
+      throw userError('No such site belongs to this credit code, or it is already gone. A site uploaded on the web page can only be managed with its private link.');
+    }
+    return ref.slug;
+  }
+
   function buildServer({ authInfo }) {
     const code = authInfo.token;
     const req = authInfo.extra.req;
@@ -72,36 +90,55 @@ function mountMcp(app, deps) {
 
     server.registerTool('publish_website', {
       title: 'Publish website',
-      description: 'Publish a static website from file contents and get its public URL plus a private delete link. '
+      description: 'Publish a static website from file contents and get its public URL plus a private link to manage it. '
         + 'Uses one upload credit. Pass either html (a single page) or files (several files, with index.html at the root). '
         + 'Server-side code such as PHP is not supported. For existing local files or more than ' + MAX_INLINE_BODY_MB + ' MB use create_upload_link.',
       inputSchema: z.object({
         html: z.string().min(1).optional().describe('Complete HTML of a single-page site'),
-        files: z.array(z.object({
-          path: z.string().min(1).max(255).describe('Relative path with forward slashes, e.g. "index.html" or "css/style.css"'),
-          content: z.string().describe('File content, as text or base64'),
-          encoding: z.enum(['utf8', 'base64']).default('utf8').describe('Use base64 for binary files such as images'),
-        })).min(1).max(maxFiles).optional().describe('All files of the site. Must include "index.html"'),
+        files: filesSchema.optional().describe('All files of the site. Must include "index.html"'),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     }, guarded(({ html, files }) => {
       if (Boolean(html) === Boolean(files)) throw userError('Pass either html or files, not both and not neither.');
       const list = files || [{ path: 'index.html', content: html, encoding: 'utf8' }];
-      return publishFiles(req, code, list.map(f => ({ path: f.path, data: Buffer.from(f.content, f.encoding) })));
+      return publishFiles(req, code, toBuffers(list));
+    }));
+
+    server.registerTool('update_website', {
+      title: 'Update website',
+      description: 'Change a published website under the same URL. Free, and the expiry date stays the same. '
+        + 'By default only the files you send are added or overwritten and all other files stay. The previous version cannot be restored. '
+        + 'Read the current content from the site URL first if you do not know it. '
+        + 'Works for sites published through MCP with this credit code, and for any other site with its private manage link. '
+        + 'To replace a site with an existing local HTML or ZIP file use create_upload_link with site.',
+      inputSchema: z.object({
+        site: siteSchema,
+        files: filesSchema.optional().describe('Files to add or overwrite, with their complete new content'),
+        delete_paths: z.array(z.string().min(1).max(255)).max(maxFiles).optional().describe('Files or folders to remove from the site'),
+        replace_all: z.boolean().default(false).describe('Remove every file that is not in files. files must then include "index.html"'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    }, guarded(({ site, files = [], delete_paths: deletePaths = [], replace_all: replaceAll }) => {
+      if (!files.length && !deletePaths.length) throw userError('Pass files, delete_paths or both.');
+      if (replaceAll && deletePaths.length) throw userError('delete_paths is not needed with replace_all.');
+      return updateFiles(req, ownSite(site, code), { files: toBuffers(files), deletePaths, replaceAll });
     }));
 
     server.registerTool('create_upload_link', {
       title: 'Create upload link',
-      description: 'Create a one-time link to publish an existing .html or .zip file (up to 50 MB) from disk with a single curl command, '
+      description: 'Create a one-time link to publish an existing .html or .zip file (up to 50 MB) from disk with a single curl command, or to replace a published site with it, '
         + 'without sending its contents through the conversation. Valid for 15 minutes. A ZIP needs index.html at its root. '
-        + 'One upload credit is used when the upload succeeds. The response of the upload contains the site URL and the delete link.',
-      inputSchema: z.object({}),
+        + 'A new site uses one upload credit when the upload succeeds, replacing is free. The response of the upload contains the site URL and the manage link.',
+      inputSchema: z.object({
+        site: siteSchema.optional().describe('Only to replace a published site: its URL, ID or private link. All its files are replaced, the URL stays'),
+      }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    }, guarded(() => {
-      if (getCredits(code).remaining < 1) throw userError('No upload credits left. Buy more at ' + publicBaseUrl(req) + '/');
+    }, guarded(({ site }) => {
+      const slug = site && ownSite(site, code);
+      if (!slug && getCredits(code).remaining < 1) throw userError('No upload credits left. Buy more at ' + publicBaseUrl(req) + '/');
       const ticket = crypto.randomBytes(32).toString('hex');
       const expiresAt = Date.now() + UPLOAD_LINK_TTL;
-      uploadLinks.set(ticket, { code, expiresAt });
+      uploadLinks.set(ticket, { code, expiresAt, slug });
       const uploadUrl = publicBaseUrl(req) + '/mcp/upload/' + ticket;
       return {
         uploadUrl,
@@ -125,19 +162,16 @@ function mountMcp(app, deps) {
     server.registerTool('delete_website', {
       title: 'Delete website',
       description: 'Permanently delete a published website. This cannot be undone and does not refund the credit. '
-        + 'Works for sites published through MCP with this credit code, and for any other site with its private delete link.',
+        + 'Works for sites published through MCP with this credit code, and for any other site with its private link.',
       inputSchema: z.object({
-        site: z.string().min(1).max(500).describe('Site URL, 8-character site ID, or private delete link'),
+        site: siteSchema,
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     }, guarded(({ site }) => {
-      const ref = parseSiteReference(site);
-      if (!ref) throw userError('That is neither a site URL, nor a site ID, nor a delete link.');
-      const deleted = ref.token ? deleteSiteByToken(ref.slug, ref.token) : deleteSiteByCode(ref.slug, code);
-      if (!deleted) {
-        throw userError('No such site belongs to this credit code, or it is already gone. A site uploaded on the web page can only be deleted with its private delete link.');
-      }
-      return { deleted: true, slug: ref.slug };
+      const slug = ownSite(site, code);
+      removeSite(slug);
+      console.log('MCP delete: slug ' + slug);
+      return { deleted: true, slug };
     }));
 
     server.registerTool('get_credits', {
@@ -165,7 +199,7 @@ function mountMcp(app, deps) {
     res.status(status).json({ jsonrpc: '2.0', error: { code: -32000, message }, id: null });
   }
 
-  // Checked before the body is read. A code without credits left may still list and delete its sites.
+  // Checked before the body is read. A code without credits left may still list, change and delete its sites.
   function requireCode(req, res, next) {
     const code = normalizeCreditCode(bearerOrHeaderCode(req));
     if (!code || !getCredits(code)) {
@@ -203,12 +237,13 @@ function mountMcp(app, deps) {
       if (!res.writableFinished || res.statusCode >= 400) uploadLinks.set(ticket, link);
     });
     req.creditCode = link.code;
+    req.updateSlug = link.slug;
     next();
   }
 
   app.post(basePath + '/mcp/upload/:ticket', uploadLimiter, claimUploadLink, upload.single('site'), (req, res) => {
     try {
-      res.json({ success: true, ...publishUpload(req, req.creditCode) });
+      res.json({ success: true, ...(req.updateSlug ? updateUpload(req, req.updateSlug) : publishUpload(req, req.creditCode)) });
     } catch (err) {
       if (!err.status) console.error('[mcp] upload failed:', err);
       res.status(err.status || 400).json({ success: false, error: err.status ? err.message : 'Failed to process uploaded file.' });

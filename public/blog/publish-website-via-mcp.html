@@ -103,10 +103,10 @@
 
     <p class="meta">December 20, 2026 &middot; 3 min read</p>
     <h1>How to Publish a Website via MCP with Claude Code, Cursor or VS Code</h1>
-    <p class="lead">HostMyPage has an MCP server. Connect it once, and your AI assistant can build a website, publish it, send you the live link and delete it again. No drag and drop, no Git, no deploy pipeline.</p>
+    <p class="lead">HostMyPage has an MCP server. Connect it once, and your AI assistant can build a website, publish it, send you the live link, change it later and delete it again. No drag and drop, no Git, no deploy pipeline.</p>
 
     <h2>What is an MCP server?</h2>
-    <p>The <strong>Model Context Protocol</strong> (MCP) is an open standard that gives AI assistants access to outside tools. The HostMyPage MCP server gives them static website hosting: publish, list and delete. It runs on our side, so there is nothing to install.</p>
+    <p>The <strong>Model Context Protocol</strong> (MCP) is an open standard that gives AI assistants access to outside tools. The HostMyPage MCP server gives them static website hosting: publish, update, list and delete. It runs on our side, so there is nothing to install.</p>
 
     <h2>Set it up in three steps</h2>
 
@@ -150,7 +150,7 @@
       <h3>Ask for a website</h3>
       <p>For example:</p>
       <p><code>"Build a landing page for my café with opening hours and a menu, and publish it on HostMyPage."</code></p>
-      <p>The assistant writes the page, publishes it and replies with the link, the expiry date and a private delete link.</p>
+      <p>The assistant writes the page, publishes it and replies with the link, the expiry date and a private link to change or delete the site in your browser.</p>
     </div>
 
     <h2>What your assistant can do</h2>
@@ -158,6 +158,7 @@
       <li><strong>Publish a website</strong> from HTML it has just written, including CSS, JavaScript and images</li>
       <li><strong>Upload an existing HTML or ZIP file</strong> up to 50 MB through a one-time link</li>
       <li><strong>List</strong> the websites published through MCP with your code</li>
+      <li><strong>Change a website</strong> under the same link, down to a single file</li>
       <li><strong>Delete a website</strong> when you no longer need it</li>
       <li><strong>Check</strong> how many uploads are left</li>
     </ul>
@@ -165,13 +166,13 @@
     <h2>Frequently asked questions</h2>
 
     <h3>What does it cost?</h3>
-    <p>The same as on the website: one upload per published site, 10 uploads for €0.59. Listing and deleting are free.</p>
+    <p>The same as on the website: one upload per published site, 10 uploads for €0.59. Changing, listing and deleting are free.</p>
 
     <h3>Can the assistant pay for new uploads?</h3>
     <p>No. Payment happens on the website through Stripe. Each purchase gives you a new code, which you then enter in your MCP settings.</p>
 
     <h3>How do I update a published website?</h3>
-    <p>Ask the assistant to publish the new version and delete the old one. The new version gets a new link.</p>
+    <p>Ask the assistant to change it. The link and the expiry date stay the same, and changes are free. The old version is replaced and cannot be restored. Without an assistant, open the private link of the site and upload a new file.</p>
 
     <h3>How long does a website stay online?</h3>
     <p>30 days. The assistant tells you the exact date when it publishes the site.</p>

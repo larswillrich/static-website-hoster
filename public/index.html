@@ -80,7 +80,8 @@
       "Up to 50 MB file size",
       "No signup required",
       "Suitable for AI-generated websites",
-      "MCP server: AI assistants can publish, list and delete websites"
+      "MCP server: AI assistants can publish, update, list and delete websites",
+      "Change a published website under the same link, free of charge"
     ],
     "screenshot": "https://host-my-page.com/og-image.png"
   }
@@ -145,7 +146,7 @@
         "name": "Can my AI assistant publish a website on its own?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. Through the HostMyPage MCP server, AI assistants such as Claude Code or Cursor can publish, list and delete static websites by themselves. You only buy the credit code on this page. Each published website uses one upload, deleting is free."
+          "text": "Yes. Through the HostMyPage MCP server, AI assistants such as Claude Code or Cursor can publish, update, list and delete static websites by themselves. You only buy the credit code on this page. Each published website uses one upload, updating and deleting are free."
         }
       },
       {
@@ -154,6 +155,14 @@
         "acceptedAnswer": {
           "@type": "Answer",
           "text": "Add https://host-my-page.com/mcp as an HTTP MCP server in your client and send your credit code in the header “Authorization: Bearer YOUR-CODE”. Clients that only support OAuth sign-in cannot connect yet."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can I change a website after uploading it?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Every upload gives you a private link. Open it, upload the new HTML or ZIP file, and the new version replaces the old one under the same address. Changes are free and use no upload. The expiry date stays the same. Your AI assistant can also change individual files via MCP."
         }
       }
     ]
@@ -1410,7 +1419,7 @@
         </div>
         <h1>Instant Static Website Hosting, Now with MCP</h1>
         <p class="subtitle">Drop a file or let your AI assistant publish it. Get a link. Instantly.</p>
-        <a class="mcp-badge" href="#mcp"><strong>MCP</strong><span data-i18n="mcpHint">Fully automated: your AI assistant builds, publishes and deletes websites</span></a>
+        <a class="mcp-badge" href="#mcp"><strong>MCP</strong><span data-i18n="mcpHint">Fully automated: your AI assistant builds, publishes, updates and deletes websites</span></a>
       </header>
 
       <div class="card">
@@ -1488,14 +1497,14 @@
               </svg>
             </button>
           </div>
-          <!-- Private delete link for the uploaded site -->
+          <!-- Private link to change or delete the uploaded site -->
           <div class="delete-box" id="deleteBox" hidden>
             <div class="code-box-head">
-              <span class="code-box-label" id="deleteLinkLabel">Delete link</span>
+              <span class="code-box-label" id="deleteLinkLabel">Change or delete your site</span>
             </div>
             <div class="url-box delete-box-row">
               <a id="deleteLink" href="#" target="_blank" rel="noopener"></a>
-              <button type="button" class="copy-btn" id="deleteCopyBtn" title="Copy delete link">
+              <button type="button" class="copy-btn" id="deleteCopyBtn" title="Copy private link">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="9" y="9" width="13" height="13" rx="2"/>
                   <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
@@ -1505,7 +1514,7 @@
                 </svg>
               </button>
             </div>
-            <p class="code-box-help" id="deleteLinkHelp">Save this link and keep it private: anyone who has it can delete your site.</p>
+            <p class="code-box-help" id="deleteLinkHelp">Save this private link: anyone who has it can replace or delete your site.</p>
           </div>
           <!-- Credit code, shown while uploads are left (filled by renderCreditBoxes) -->
           <div class="code-box" hidden>
@@ -1591,7 +1600,7 @@
     <!-- MCP server -->
     <section id="mcp">
       <h2 data-i18n="mcpTitle">Fully Automated Website Hosting via MCP</h2>
-      <p class="mcp-desc" data-i18n="mcpDesc">HostMyPage has its own MCP server. Your AI assistant builds the website, publishes it, gives you the link and deletes it again when you ask. The whole workflow runs end to end without leaving the chat.</p>
+      <p class="mcp-desc" data-i18n="mcpDesc">HostMyPage has its own MCP server. Your AI assistant builds the website, publishes it, gives you the link, and updates or deletes it when you ask. The whole workflow runs end to end without leaving the chat.</p>
       <div class="steps">
         <div class="step">
           <div class="step-number">1</div>
@@ -1800,7 +1809,7 @@
             <span>Can my AI assistant publish a website on its own?</span>
             <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
-          <div class="faq-answer"><div class="faq-answer-inner">Yes. Through the HostMyPage MCP server, AI assistants such as Claude Code or Cursor can publish, list and delete static websites by themselves. You only buy the credit code on this page. Each published website uses one upload, deleting is free.</div></div>
+          <div class="faq-answer"><div class="faq-answer-inner">Yes. Through the HostMyPage MCP server, AI assistants such as Claude Code or Cursor can publish, update, list and delete static websites by themselves. You only buy the credit code on this page. Each published website uses one upload, updating and deleting are free.</div></div>
         </div>
         <div class="faq-item">
           <button class="faq-question" aria-expanded="false">
@@ -1808,6 +1817,13 @@
             <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
           <div class="faq-answer"><div class="faq-answer-inner">Add https://host-my-page.com/mcp as an HTTP MCP server in your client and send your credit code in the header “Authorization: Bearer YOUR-CODE”. Clients that only support OAuth sign-in cannot connect yet.</div></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question" aria-expanded="false">
+            <span>Can I change a website after uploading it?</span>
+            <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="faq-answer"><div class="faq-answer-inner">Yes. Every upload gives you a private link. Open it, upload the new HTML or ZIP file, and the new version replaces the old one under the same address. Changes are free and use no upload. The expiry date stays the same. Your AI assistant can also change individual files via MCP.</div></div>
         </div>
       </div>
     </section>
@@ -1985,7 +2001,7 @@
                 showPayState(t('errNoCredits'));
               } else if (xhr.status >= 200 && xhr.status < 300 && data.success) {
                 setCredits(credits.code, data);
-                showResult(data.url, data.deleteUrl);
+                showResult(data.url, data.manageUrl);
               } else {
                 showError(data.error || t('errGeneric'));
               }
@@ -2025,13 +2041,13 @@
       payBtn.textContent = t(isBusy ? 'payRedirecting' : 'payButton');
     }
 
-    function showResult(url, deleteUrl) {
+    function showResult(url, manageUrl) {
       resultLink.href = url;
       resultLink.textContent = url;
-      deleteBox.hidden = !deleteUrl;
-      if (deleteUrl) {
-        deleteLink.href = deleteUrl;
-        deleteLink.textContent = deleteUrl;
+      deleteBox.hidden = !manageUrl;
+      if (manageUrl) {
+        deleteLink.href = manageUrl;
+        deleteLink.textContent = manageUrl;
       }
       showState('result');
     }
@@ -2368,9 +2384,9 @@
         resultTitle: 'Your site is live',
         resultSubtitle: 'Anyone with the link can view it',
         uploadAnother: 'Upload another',
-        deleteLinkLabel: 'Delete link',
-        deleteLinkHelp: 'Save this link and keep it private: anyone who has it can delete your site.',
-        deleteCopyTitle: 'Copy delete link',
+        deleteLinkLabel: 'Change or delete your site',
+        deleteLinkHelp: 'Save this private link: anyone who has it can replace or delete your site.',
+        deleteCopyTitle: 'Copy private link',
         uploadFailed: 'Upload failed',
         tryAgain: 'Try again',
         uploadHint: '<span>.html</span> or <span>.zip</span> &middot; Max <span>50 MB</span>',
@@ -2427,12 +2443,14 @@
         faq6Q: 'What is static website hosting?',
         faq6A: 'Static website hosting serves pre-built HTML, CSS, and JavaScript files directly to visitors without server-side processing. It\'s faster, more secure, and simpler than dynamic hosting. Static sites are ideal for portfolios, landing pages, documentation, and AI-generated websites.',
         faq7Q: 'Can my AI assistant publish a website on its own?',
-        faq7A: 'Yes. Through the HostMyPage MCP server, AI assistants such as Claude Code or Cursor can publish, list and delete static websites by themselves. You only buy the credit code on this page. Each published website uses one upload, deleting is free.',
+        faq7A: 'Yes. Through the HostMyPage MCP server, AI assistants such as Claude Code or Cursor can publish, update, list and delete static websites by themselves. You only buy the credit code on this page. Each published website uses one upload, updating and deleting are free.',
         faq8Q: 'How do I connect the HostMyPage MCP server?',
         faq8A: 'Add https://host-my-page.com/mcp as an HTTP MCP server in your client and send your credit code in the header “Authorization: Bearer YOUR-CODE”. Clients that only support OAuth sign-in cannot connect yet.',
-        mcpHint: 'Fully automated: your AI assistant builds, publishes and deletes websites',
+        faq9Q: 'Can I change a website after uploading it?',
+        faq9A: 'Yes. Every upload gives you a private link. Open it, upload the new HTML or ZIP file, and the new version replaces the old one under the same address. Changes are free and use no upload. The expiry date stays the same. Your AI assistant can also change individual files via MCP.',
+        mcpHint: 'Fully automated: your AI assistant builds, publishes, updates and deletes websites',
         mcpTitle: 'Fully Automated Website Hosting via MCP',
-        mcpDesc: 'HostMyPage has its own MCP server. Your AI assistant builds the website, publishes it, gives you the link and deletes it again when you ask. The whole workflow runs end to end without leaving the chat.',
+        mcpDesc: 'HostMyPage has its own MCP server. Your AI assistant builds the website, publishes it, gives you the link, and updates or deletes it when you ask. The whole workflow runs end to end without leaving the chat.',
         mcpStep1Title: 'Get a credit code', mcpStep1Desc: 'Buy 10 uploads once on this page. Your credit code is your key, no account needed.',
         mcpStep2Title: 'Connect your assistant', mcpStep2Desc: 'Add the MCP server with your code, for example with this command in Claude Code.',
         mcpStep3Title: 'Just ask', mcpStep3Desc: '“Build a landing page for my café and publish it.” Seconds later you have the live link.',
@@ -2469,9 +2487,9 @@
         resultTitle: 'Deine Seite ist online',
         resultSubtitle: 'Jeder mit dem Link kann sie ansehen',
         uploadAnother: 'Weitere hochladen',
-        deleteLinkLabel: 'L\u00f6sch-Link',
-        deleteLinkHelp: 'Speichere diesen Link und gib ihn nicht weiter: Wer ihn hat, kann deine Seite l\u00f6schen.',
-        deleteCopyTitle: 'L\u00f6sch-Link kopieren',
+        deleteLinkLabel: 'Seite ändern oder löschen',
+        deleteLinkHelp: 'Speichere diesen privaten Link und gib ihn nicht weiter: Wer ihn hat, kann deine Seite ersetzen oder löschen.',
+        deleteCopyTitle: 'Privaten Link kopieren',
         uploadFailed: 'Upload fehlgeschlagen',
         tryAgain: 'Erneut versuchen',
         uploadHint: '<span>.html</span> oder <span>.zip</span> &middot; Max. <span>50 MB</span>',
@@ -2528,12 +2546,14 @@
         faq6Q: 'Was ist statisches Website-Hosting?',
         faq6A: 'Statisches Website-Hosting liefert vorgefertigte HTML-, CSS- und JavaScript-Dateien direkt an Besucher, ohne serverseitige Verarbeitung. Es ist schneller, sicherer und einfacher als dynamisches Hosting.',
         faq7Q: 'Kann mein KI-Assistent eine Website selbst veröffentlichen?',
-        faq7A: 'Ja. Über den MCP-Server von HostMyPage können KI-Assistenten wie Claude Code oder Cursor statische Websites selbstständig veröffentlichen, auflisten und löschen. Nur den Code kaufst du auf dieser Seite. Jede veröffentlichte Website verbraucht einen Upload, Löschen ist kostenlos.',
+        faq7A: 'Ja. Über den MCP-Server von HostMyPage können KI-Assistenten wie Claude Code oder Cursor statische Websites selbstständig veröffentlichen, ändern, auflisten und löschen. Nur den Code kaufst du auf dieser Seite. Jede veröffentlichte Website verbraucht einen Upload, Ändern und Löschen sind kostenlos.',
         faq8Q: 'Wie verbinde ich den MCP-Server von HostMyPage?',
         faq8A: 'Trage https://host-my-page.com/mcp als HTTP-MCP-Server in deinem Client ein und sende deinen Code im Header „Authorization: Bearer DEIN-CODE“. Clients, die nur eine OAuth-Anmeldung unterstützen, können sich noch nicht verbinden.',
-        mcpHint: 'Vollautomatisch: Dein KI-Assistent baut, veröffentlicht und löscht Websites',
+        faq9Q: 'Kann ich eine hochgeladene Website nachträglich ändern?',
+        faq9A: 'Ja. Zu jedem Upload bekommst du einen privaten Link. Öffne ihn, lade die neue HTML- oder ZIP-Datei hoch, und die neue Version ersetzt die alte unter derselben Adresse. Änderungen sind kostenlos und verbrauchen keinen Upload. Das Ablaufdatum bleibt gleich. Dein KI-Assistent kann per MCP auch einzelne Dateien ändern.',
+        mcpHint: 'Vollautomatisch: Dein KI-Assistent baut, veröffentlicht, ändert und löscht Websites',
         mcpTitle: 'Vollautomatisches Website-Hosting per MCP',
-        mcpDesc: 'HostMyPage hat einen eigenen MCP-Server. Dein KI-Assistent baut die Website, veröffentlicht sie, gibt dir den Link und löscht sie auf Wunsch wieder. Der ganze Ablauf läuft durchgängig automatisiert, ohne dass du den Chat verlässt.',
+        mcpDesc: 'HostMyPage hat einen eigenen MCP-Server. Dein KI-Assistent baut die Website, veröffentlicht sie, gibt dir den Link und ändert oder löscht sie auf Wunsch. Der ganze Ablauf läuft durchgängig automatisiert, ohne dass du den Chat verlässt.',
         mcpStep1Title: 'Code holen', mcpStep1Desc: 'Kaufe einmal 10 Uploads auf dieser Seite. Dein Code ist dein Schlüssel, ein Konto brauchst du nicht.',
         mcpStep2Title: 'Assistenten verbinden', mcpStep2Desc: 'Füge den MCP-Server mit deinem Code hinzu, zum Beispiel mit diesem Befehl in Claude Code.',
         mcpStep3Title: 'Einfach fragen', mcpStep3Desc: '„Bau eine Landingpage für mein Café und veröffentliche sie.“ Sekunden später hast du den Link.',
@@ -2570,9 +2590,9 @@
         resultTitle: 'Tu sitio est\u00e1 en l\u00ednea',
         resultSubtitle: 'Cualquiera con el enlace puede verlo',
         uploadAnother: 'Subir otro',
-        deleteLinkLabel: 'Enlace para eliminar',
-        deleteLinkHelp: 'Guarda este enlace y no lo compartas: quien lo tenga puede eliminar tu sitio.',
-        deleteCopyTitle: 'Copiar enlace para eliminar',
+        deleteLinkLabel: 'Cambiar o eliminar tu sitio',
+        deleteLinkHelp: 'Guarda este enlace privado y no lo compartas: quien lo tenga puede reemplazar o eliminar tu sitio.',
+        deleteCopyTitle: 'Copiar enlace privado',
         uploadFailed: 'Error al subir',
         tryAgain: 'Intentar de nuevo',
         uploadHint: '<span>.html</span> o <span>.zip</span> &middot; M\u00e1x. <span>50 MB</span>',
@@ -2629,12 +2649,14 @@
         faq6Q: '\u00bfQu\u00e9 es el alojamiento de sitios web est\u00e1ticos?',
         faq6A: 'El alojamiento est\u00e1tico sirve archivos HTML, CSS y JavaScript preconstruidos directamente a los visitantes sin procesamiento del servidor. Es m\u00e1s r\u00e1pido, seguro y simple.',
         faq7Q: '¿Puede mi asistente de IA publicar un sitio web por sí solo?',
-        faq7A: 'Sí. A través del servidor MCP de HostMyPage, asistentes de IA como Claude Code o Cursor pueden publicar, listar y eliminar sitios web estáticos por sí mismos. Tú solo compras el código en esta página. Cada sitio publicado consume una subida; eliminar es gratis.',
+        faq7A: 'Sí. A través del servidor MCP de HostMyPage, asistentes de IA como Claude Code o Cursor pueden publicar, actualizar, listar y eliminar sitios web estáticos por sí mismos. Tú solo compras el código en esta página. Cada sitio publicado consume una subida; actualizar y eliminar es gratis.',
         faq8Q: '¿Cómo conecto el servidor MCP de HostMyPage?',
         faq8A: 'Añade https://host-my-page.com/mcp como servidor MCP HTTP en tu cliente y envía tu código en la cabecera «Authorization: Bearer TU-CÓDIGO». Los clientes que solo admiten el inicio de sesión con OAuth todavía no pueden conectarse.',
-        mcpHint: 'Totalmente automático: tu asistente de IA crea, publica y elimina sitios web',
+        faq9Q: '¿Puedo cambiar un sitio web después de subirlo?',
+        faq9A: 'Sí. Con cada subida recibes un enlace privado. Ábrelo, sube el nuevo archivo HTML o ZIP y la nueva versión reemplaza a la anterior en la misma dirección. Los cambios son gratis y no consumen ninguna subida. La fecha de caducidad no cambia. Tu asistente de IA también puede cambiar archivos concretos mediante MCP.',
+        mcpHint: 'Totalmente automático: tu asistente de IA crea, publica, actualiza y elimina sitios web',
         mcpTitle: 'Alojamiento web totalmente automatizado mediante MCP',
-        mcpDesc: 'HostMyPage tiene su propio servidor MCP. Tu asistente de IA crea el sitio web, lo publica, te da el enlace y lo elimina cuando se lo pidas. Todo el proceso está automatizado de principio a fin, sin salir del chat.',
+        mcpDesc: 'HostMyPage tiene su propio servidor MCP. Tu asistente de IA crea el sitio web, lo publica, te da el enlace y lo actualiza o elimina cuando se lo pidas. Todo el proceso está automatizado de principio a fin, sin salir del chat.',
         mcpStep1Title: 'Consigue un código', mcpStep1Desc: 'Compra una vez 10 subidas en esta página. Tu código es tu clave, sin necesidad de cuenta.',
         mcpStep2Title: 'Conecta tu asistente', mcpStep2Desc: 'Añade el servidor MCP con tu código, por ejemplo con este comando en Claude Code.',
         mcpStep3Title: 'Solo pídelo', mcpStep3Desc: '«Crea una landing page para mi cafetería y publícala». Segundos después tienes el enlace.',
@@ -2671,9 +2693,9 @@
         resultTitle: 'Votre site est en ligne',
         resultSubtitle: 'Toute personne avec le lien peut le voir',
         uploadAnother: 'Envoyer un autre',
-        deleteLinkLabel: 'Lien de suppression',
-        deleteLinkHelp: 'Conservez ce lien et gardez-le priv\u00e9 : toute personne qui l\u2019a peut supprimer votre site.',
-        deleteCopyTitle: 'Copier le lien de suppression',
+        deleteLinkLabel: 'Modifier ou supprimer votre site',
+        deleteLinkHelp: 'Conservez ce lien privé et ne le partagez pas : toute personne qui l’a peut remplacer ou supprimer votre site.',
+        deleteCopyTitle: 'Copier le lien privé',
         uploadFailed: '\u00c9chec de l\u2019envoi',
         tryAgain: 'R\u00e9essayer',
         uploadHint: '<span>.html</span> ou <span>.zip</span> &middot; Max. <span>50 Mo</span>',
@@ -2730,12 +2752,14 @@
         faq6Q: 'Qu\u2019est-ce que l\u2019h\u00e9bergement statique ?',
         faq6A: 'L\u2019h\u00e9bergement statique sert des fichiers HTML, CSS et JavaScript pr\u00e9construits directement aux visiteurs sans traitement c\u00f4t\u00e9 serveur. Plus rapide, plus s\u00fbr et plus simple.',
         faq7Q: 'Mon assistant IA peut-il publier un site web tout seul ?',
-        faq7A: 'Oui. Grâce au serveur MCP de HostMyPage, des assistants IA comme Claude Code ou Cursor peuvent publier, lister et supprimer des sites statiques de façon autonome. Vous achetez seulement le code sur cette page. Chaque site publié utilise un envoi, la suppression est gratuite.',
+        faq7A: 'Oui. Grâce au serveur MCP de HostMyPage, des assistants IA comme Claude Code ou Cursor peuvent publier, modifier, lister et supprimer des sites statiques de façon autonome. Vous achetez seulement le code sur cette page. Chaque site publié utilise un envoi, la modification et la suppression sont gratuites.',
         faq8Q: 'Comment connecter le serveur MCP de HostMyPage ?',
         faq8A: 'Ajoutez https://host-my-page.com/mcp comme serveur MCP HTTP dans votre client et envoyez votre code dans l’en-tête « Authorization: Bearer VOTRE-CODE ». Les clients qui ne prennent en charge que la connexion OAuth ne peuvent pas encore se connecter.',
-        mcpHint: 'Entièrement automatisé : votre assistant IA crée, publie et supprime des sites web',
+        faq9Q: 'Puis-je modifier un site web après l’avoir envoyé ?',
+        faq9A: 'Oui. Chaque envoi vous donne un lien privé. Ouvrez-le, envoyez le nouveau fichier HTML ou ZIP, et la nouvelle version remplace l’ancienne à la même adresse. Les modifications sont gratuites et n’utilisent aucun envoi. La date d’expiration reste la même. Votre assistant IA peut aussi modifier des fichiers précis via MCP.',
+        mcpHint: 'Entièrement automatisé : votre assistant IA crée, publie, modifie et supprime des sites web',
         mcpTitle: 'Hébergement web entièrement automatisé via MCP',
-        mcpDesc: 'HostMyPage dispose de son propre serveur MCP. Votre assistant IA crée le site web, le publie, vous donne le lien et le supprime à votre demande. Tout le processus est automatisé de bout en bout, sans quitter le chat.',
+        mcpDesc: 'HostMyPage dispose de son propre serveur MCP. Votre assistant IA crée le site web, le publie, vous donne le lien, puis le modifie ou le supprime à votre demande. Tout le processus est automatisé de bout en bout, sans quitter le chat.',
         mcpStep1Title: 'Obtenez un code', mcpStep1Desc: 'Achetez une fois 10 envois sur cette page. Votre code est votre clé, aucun compte requis.',
         mcpStep2Title: 'Connectez votre assistant', mcpStep2Desc: 'Ajoutez le serveur MCP avec votre code, par exemple avec cette commande dans Claude Code.',
         mcpStep3Title: 'Demandez, c’est tout', mcpStep3Desc: '« Crée une landing page pour mon café et publie-la. » Quelques secondes plus tard, vous avez le lien.',
@@ -2772,9 +2796,9 @@
         resultTitle: '\u0412\u0430\u0448 \u0441\u0430\u0439\u0442 \u043e\u043d\u043b\u0430\u0439\u043d',
         resultSubtitle: '\u041b\u044e\u0431\u043e\u0439, \u0443 \u043a\u043e\u0433\u043e \u0435\u0441\u0442\u044c \u0441\u0441\u044b\u043b\u043a\u0430, \u043c\u043e\u0436\u0435\u0442 \u0435\u0433\u043e \u0443\u0432\u0438\u0434\u0435\u0442\u044c',
         uploadAnother: '\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0435\u0449\u0451',
-        deleteLinkLabel: '\u0421\u0441\u044b\u043b\u043a\u0430 \u0434\u043b\u044f \u0443\u0434\u0430\u043b\u0435\u043d\u0438\u044f',
-        deleteLinkHelp: '\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u0435 \u044d\u0442\u0443 \u0441\u0441\u044b\u043b\u043a\u0443 \u0438 \u043d\u0438\u043a\u043e\u043c\u0443 \u0435\u0451 \u043d\u0435 \u043f\u0435\u0440\u0435\u0434\u0430\u0432\u0430\u0439\u0442\u0435: \u043b\u044e\u0431\u043e\u0439, \u0443 \u043a\u043e\u0433\u043e \u043e\u043d\u0430 \u0435\u0441\u0442\u044c, \u043c\u043e\u0436\u0435\u0442 \u0443\u0434\u0430\u043b\u0438\u0442\u044c \u0432\u0430\u0448 \u0441\u0430\u0439\u0442.',
-        deleteCopyTitle: '\u0421\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u0441\u0441\u044b\u043b\u043a\u0443 \u0434\u043b\u044f \u0443\u0434\u0430\u043b\u0435\u043d\u0438\u044f',
+        deleteLinkLabel: 'Изменить или удалить сайт',
+        deleteLinkHelp: 'Сохраните эту личную ссылку и никому её не передавайте: любой, у кого она есть, может заменить или удалить ваш сайт.',
+        deleteCopyTitle: 'Скопировать личную ссылку',
         uploadFailed: '\u041e\u0448\u0438\u0431\u043a\u0430 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438',
         tryAgain: '\u041f\u043e\u043f\u0440\u043e\u0431\u043e\u0432\u0430\u0442\u044c \u0441\u043d\u043e\u0432\u0430',
         uploadHint: '<span>.html</span> \u0438\u043b\u0438 <span>.zip</span> &middot; \u041c\u0430\u043a\u0441. <span>50 \u041c\u0411</span>',
@@ -2831,12 +2855,14 @@
         faq6Q: '\u0427\u0442\u043e \u0442\u0430\u043a\u043e\u0435 \u0441\u0442\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u0445\u043e\u0441\u0442\u0438\u043d\u0433?',
         faq6A: '\u0421\u0442\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u0445\u043e\u0441\u0442\u0438\u043d\u0433 \u0434\u043e\u0441\u0442\u0430\u0432\u043b\u044f\u0435\u0442 \u0433\u043e\u0442\u043e\u0432\u044b\u0435 HTML, CSS \u0438 JS \u0444\u0430\u0439\u043b\u044b \u043d\u0430\u043f\u0440\u044f\u043c\u0443\u044e \u043f\u043e\u0441\u0435\u0442\u0438\u0442\u0435\u043b\u044f\u043c. \u0411\u044b\u0441\u0442\u0440\u0435\u0435, \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u0435\u0435 \u0438 \u043f\u0440\u043e\u0449\u0435 \u0434\u0438\u043d\u0430\u043c\u0438\u0447\u0435\u0441\u043a\u043e\u0433\u043e.',
         faq7Q: 'Может ли ИИ-ассистент сам опубликовать сайт?',
-        faq7A: 'Да. Через MCP-сервер HostMyPage ИИ-ассистенты, например Claude Code или Cursor, могут самостоятельно публиковать, просматривать и удалять статические сайты. Вам нужно только купить код на этой странице. Каждый опубликованный сайт расходует одну загрузку, удаление бесплатно.',
+        faq7A: 'Да. Через MCP-сервер HostMyPage ИИ-ассистенты, например Claude Code или Cursor, могут самостоятельно публиковать, изменять, просматривать и удалять статические сайты. Вам нужно только купить код на этой странице. Каждый опубликованный сайт расходует одну загрузку, изменение и удаление бесплатны.',
         faq8Q: 'Как подключить MCP-сервер HostMyPage?',
         faq8A: 'Добавьте https://host-my-page.com/mcp в свой клиент как HTTP MCP-сервер и передавайте код в заголовке «Authorization: Bearer ВАШ-КОД». Клиенты, которые поддерживают только вход через OAuth, пока не могут подключиться.',
-        mcpHint: 'Полностью автоматически: ИИ-ассистент создаёт, публикует и удаляет сайты',
+        faq9Q: 'Можно ли изменить сайт после загрузки?',
+        faq9A: 'Да. К каждой загрузке вы получаете личную ссылку. Откройте её, загрузите новый файл HTML или ZIP, и новая версия заменит старую по тому же адресу. Изменения бесплатны и не расходуют загрузки. Срок действия не меняется. ИИ-ассистент также может изменять отдельные файлы через MCP.',
+        mcpHint: 'Полностью автоматически: ИИ-ассистент создаёт, публикует, изменяет и удаляет сайты',
         mcpTitle: 'Полностью автоматический хостинг сайтов через MCP',
-        mcpDesc: 'У HostMyPage есть собственный MCP-сервер. Ваш ИИ-ассистент создаёт сайт, публикует его, присылает ссылку и удаляет сайт по вашей просьбе. Весь процесс полностью автоматизирован, и вам не нужно выходить из чата.',
+        mcpDesc: 'У HostMyPage есть собственный MCP-сервер. Ваш ИИ-ассистент создаёт сайт, публикует его, присылает ссылку, а по вашей просьбе изменяет или удаляет сайт. Весь процесс полностью автоматизирован, и вам не нужно выходить из чата.',
         mcpStep1Title: 'Получите код', mcpStep1Desc: 'Один раз купите 10 загрузок на этой странице. Код служит ключом, аккаунт не нужен.',
         mcpStep2Title: 'Подключите ассистента', mcpStep2Desc: 'Добавьте MCP-сервер со своим кодом, например этой командой в Claude Code.',
         mcpStep3Title: 'Просто попросите', mcpStep3Desc: '«Сделай лендинг для моего кафе и опубликуй его». Через несколько секунд у вас есть ссылка.',
@@ -2873,9 +2899,9 @@
         resultTitle: '\u60a8\u7684\u7f51\u7ad9\u5df2\u4e0a\u7ebf',
         resultSubtitle: '\u4efb\u4f55\u4eba\u90fd\u53ef\u4ee5\u901a\u8fc7\u94fe\u63a5\u8bbf\u95ee',
         uploadAnother: '\u4e0a\u4f20\u53e6\u4e00\u4e2a',
-        deleteLinkLabel: '\u5220\u9664\u94fe\u63a5',
-        deleteLinkHelp: '\u8bf7\u4fdd\u5b58\u6b64\u94fe\u63a5\u5e76\u59a5\u5584\u4fdd\u7ba1\uff1a\u4efb\u4f55\u62e5\u6709\u8be5\u94fe\u63a5\u7684\u4eba\u90fd\u53ef\u4ee5\u5220\u9664\u60a8\u7684\u7f51\u7ad9\u3002',
-        deleteCopyTitle: '\u590d\u5236\u5220\u9664\u94fe\u63a5',
+        deleteLinkLabel: '修改或删除网站',
+        deleteLinkHelp: '请保存此私密链接并妥善保管：任何拥有该链接的人都可以替换或删除您的网站。',
+        deleteCopyTitle: '复制私密链接',
         uploadFailed: '\u4e0a\u4f20\u5931\u8d25',
         tryAgain: '\u91cd\u8bd5',
         uploadHint: '<span>.html</span> \u6216 <span>.zip</span> &middot; \u6700\u5927 <span>50 MB</span>',
@@ -2932,12 +2958,14 @@
         faq6Q: '\u4ec0\u4e48\u662f\u9759\u6001\u7f51\u7ad9\u6258\u7ba1\uff1f',
         faq6A: '\u9759\u6001\u6258\u7ba1\u5c06\u9884\u6784\u5efa\u7684HTML\u3001CSS\u548cJS\u6587\u4ef6\u76f4\u63a5\u63d0\u4f9b\u7ed9\u8bbf\u95ee\u8005\uff0c\u65e0\u9700\u670d\u52a1\u5668\u5904\u7406\u3002\u66f4\u5feb\u3001\u66f4\u5b89\u5168\u3001\u66f4\u7b80\u5355\u3002',
         faq7Q: 'AI 助手可以自行发布网站吗？',
-        faq7A: '可以。通过 HostMyPage 的 MCP 服务器，Claude Code、Cursor 等 AI 助手可以自行发布、列出和删除静态网站。您只需在本页购买兑换码。每发布一个网站消耗一次上传，删除免费。',
+        faq7A: '可以。通过 HostMyPage 的 MCP 服务器，Claude Code、Cursor 等 AI 助手可以自行发布、修改、列出和删除静态网站。您只需在本页购买兑换码。每发布一个网站消耗一次上传，修改和删除免费。',
         faq8Q: '如何连接 HostMyPage 的 MCP 服务器？',
         faq8A: '在客户端中将 https://host-my-page.com/mcp 添加为 HTTP MCP 服务器，并在请求头“Authorization: Bearer 您的兑换码”中发送兑换码。仅支持 OAuth 登录的客户端目前无法连接。',
-        mcpHint: '全自动：AI 助手为您创建、发布和删除网站',
+        faq9Q: '上传后还能修改网站吗？',
+        faq9A: '可以。每次上传都会提供一个私密链接。打开链接并上传新的 HTML 或 ZIP 文件，新版本就会在同一地址替换旧版本。修改免费，不消耗上传次数，到期时间保持不变。AI 助手也可以通过 MCP 修改单个文件。',
+        mcpHint: '全自动：AI 助手为您创建、发布、修改和删除网站',
         mcpTitle: '通过 MCP 实现全自动网站托管',
-        mcpDesc: 'HostMyPage 拥有自己的 MCP 服务器。您的 AI 助手可以创建网站、发布网站、提供链接，并在您需要时将其删除。整个流程端到端自动化，无需离开聊天窗口。',
+        mcpDesc: 'HostMyPage 拥有自己的 MCP 服务器。您的 AI 助手可以创建网站、发布网站、提供链接，并在您需要时修改或删除网站。整个流程端到端自动化，无需离开聊天窗口。',
         mcpStep1Title: '获取兑换码', mcpStep1Desc: '在本页一次性购买 10 次上传。兑换码就是您的密钥，无需账户。',
         mcpStep2Title: '连接您的助手', mcpStep2Desc: '使用兑换码添加 MCP 服务器，例如在 Claude Code 中运行以下命令。',
         mcpStep3Title: '直接提出需求', mcpStep3Desc: '“为我的咖啡馆制作一个着陆页并发布。”几秒钟后即可获得链接。',
