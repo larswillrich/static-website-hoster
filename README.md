@@ -43,6 +43,7 @@ HostMyPage is a small, self-hostable service for static websites. Drag an HTML f
 ├── server.js                 # Express app: routes, uploads, payments, scanning, analytics, admin API
 ├── mcp.js                    # MCP server: tools for publishing and deleting sites
 ├── test/mcp.test.js          # End-to-end test of publishing and deleting
+├── test/sites-host.test.js   # End-to-end test with uploaded sites on their own host (SITES_HOST)
 ├── public/
 │   ├── index.html            # Landing page with the drag-and-drop UI (served with per-language SEO tags)
 │   ├── admin.html            # Admin panel (served only through the token-protected route)
@@ -384,7 +385,7 @@ The owner key bypasses the upload and credit lookup limits.
 - Slugs are validated against `/^[0-9a-f]{8}$/`, which prevents directory traversal
 - ZIP extraction rejects path traversal, symlinks, more than 500 files and more than 200 MB extracted
 - Uploads are scanned for blocked file types (PHP, server scripts, executables) and for phishing, obfuscation, credential harvesting and crypto miners. Rejected content is remembered by hash
-- Hosted sites are sent with `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff` and a restrictive `Permissions-Policy`
+- Hosted sites are sent with `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff` and a restrictive `Permissions-Policy`, and with `X-Robots-Tag: noindex`
 - The main site uses a Content Security Policy and `nosniff`, `Referrer-Policy` and `X-Frame-Options` headers
 - Uploaded sites run on their own origin when `SITES_HOST` is set, so their scripts can't read credit codes or call the API
 - Credits are issued only by the signature-verified Stripe webhook, with the single exception of `OWNER_CREDIT_CODE`

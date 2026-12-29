@@ -286,6 +286,7 @@ function hostedSiteHeaders(req, res, next) {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('X-Robots-Tag', 'noindex'); // Private links: keep them out of search engines
 
   // Only log initial page loads (not assets like .css, .js, .png etc.)
   const ext = path.extname(req.path).toLowerCase();
